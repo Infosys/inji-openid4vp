@@ -1,22 +1,32 @@
 package io.mosip.openID4VP.authorizationRequest.authorizationRequestHandler.types
 
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.RESPONSE_URI
+import io.mosip.openID4VP.authorizationRequest.CertIdentity
 import io.mosip.openID4VP.authorizationRequest.WalletConfig
 import io.mosip.openID4VP.authorizationRequest.authorizationRequestHandler.ClientIdPrefixBasedAuthorizationRequestHandler
 import io.mosip.openID4VP.authorizationRequest.validateRequestObjectSigningAlgSupported
 import io.mosip.openID4VP.common.getStringValue
+import io.mosip.openID4VP.common.parseX509Certificate
+import io.mosip.openID4VP.common.validateCertificationPath
 import io.mosip.openID4VP.constants.ClientIdPrefix
 import io.mosip.openID4VP.constants.SignatureAlgorithm
 import io.mosip.openID4VP.constants.SpecVersion
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions
 import io.mosip.openID4VP.responseModeHandler.ResponseDispatchInfo
-import java.io.ByteArrayInputStream
 import java.net.URI
+import java.security.GeneralSecurityException
 import java.security.PublicKey
-import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.util.Base64
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import org.bouncycastle.asn1.ASN1ObjectIdentifier
+import org.bouncycastle.asn1.ASN1String
+import org.bouncycastle.asn1.x500.X500Name
+import org.bouncycastle.asn1.x500.style.BCStyle
+import org.bouncycastle.asn1.x500.style.IETFUtils
+import org.bouncycastle.util.encoders.Base64
 
 private val className = X509SanDnsSchemeAuthorizationRequestHandler::class.simpleName!!
 
@@ -38,8 +48,8 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
     // DNS name part of client_id: "x509_san_dns:example.com" -> "example.com"
     private val dnsName: String = clientId.removePrefix("${ClientIdPrefix.X509_SAN_DNS.value}:")
 
-    // Leaf cert parsed from x5c in extractPublicKey; used later in validateClientAuthenticity
-    private var leafCert: X509Certificate? = null
+    // Chain parsed from x5c in extractPublicKey (leaf first); used later in validateClientAuthenticity
+    private var certChain: List<X509Certificate> = emptyList()
 
     override fun isSignedRequestSupported(): Boolean = true
 
@@ -53,8 +63,7 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
     }
 
     // Step 3: extract x5c from JWS header, parse leaf cert, return its public key.
-    // Step 4 (signature verification with ES256) is handled by the base class calling
-    // JWSHandler.verify() — TODO PR#232: ES256SignatureVerifierImpl must be wired there first.
+    // Step 4 (signature verification) is done by the base class via JWSHandler.verify() with this key.
     override fun extractPublicKey(algorithm: SignatureAlgorithm, jwsHeader: Map<String, Any>): PublicKey {
         @Suppress("UNCHECKED_CAST")
         val x5cList = jwsHeader["x5c"] as? List<String>
@@ -72,21 +81,13 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
             )
         }
 
-        val cf = CertificateFactory.getInstance("X.509")
-        val certs = x5cList.map { entry ->
-            val der = Base64.getDecoder().decode(entry)
-            cf.generateCertificate(ByteArrayInputStream(der)) as X509Certificate
-        }
-
-        leafCert = certs.first()
-        return leafCert!!.publicKey
+        certChain = x5cList.map { entry -> parseX509Certificate(Base64.decode(entry)) }
+        return certChain.first().publicKey
     }
 
-    // Steps 5–7: cert validity, SAN match, response_uri host check.
-    // Step 8 (RFC 5280 chain validation) is deferred — trust chain discussion pending.
-    // TODO PR#232: validateCertificationPath(x5cChain, parsedTrustAnchors) once discussion settles.
+    // Steps 5–8: cert validity, SAN match, response_uri host check, RFC 5280 chain validation.
     override fun validateClientAuthenticity() {
-        val cert = leafCert
+        val cert = certChain.firstOrNull()
             ?: throw OpenID4VPExceptions.InvalidData(
                 "x5c leaf certificate was not extracted — extractPublicKey must run first",
                 className,
@@ -110,64 +111,119 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
             )
         }
 
-        // response_uri is always required regardless of skip flag
         val responseUri = getStringValue(authorizationRequestParameters, RESPONSE_URI.value)
             ?: throw OpenID4VPExceptions.MissingInput(
                 RESPONSE_URI.value, "", className, notifyVerifier = false
             )
 
-        if (!walletConfig.skipSanDnsMatch) {
-            // Step 6: SAN dNSName must match the DNS name from client_id
-            val sanDnsNames = extractSanDnsNames(cert)
-            if (sanDnsNames.none { matchesDnsName(it, dnsName) }) {
-                throw OpenID4VPExceptions.InvalidData(
-                    "No SAN dNSName entry matches client_id DNS name '$dnsName'. SANs: $sanDnsNames",
-                    className,
-                    "SAN_MISMATCH"
-                )
-            }
+        // Step 6: a SAN dNSName must exactly match the DNS name from client_id.
+        // No CN fallback and no wildcard matching; wildcard entries are simply never a match.
+        val sanDnsNames = extractSanDnsNames(cert)
+        if (sanDnsNames.none { it.equals(dnsName, ignoreCase = true) }) {
+            throw OpenID4VPExceptions.InvalidData(
+                "No SAN dNSName entry matches client_id DNS name '$dnsName'. SANs: $sanDnsNames",
+                className,
+                "SAN_MISMATCH"
+            )
+        }
 
-            // Step 7: response_uri must use HTTPS and its host must match the DNS name
-            val parsedUri = try {
-                URI(responseUri)
+        // Step 7: response_uri must use HTTPS and its host must match the DNS name
+        val parsedUri = try {
+            URI(responseUri)
+        } catch (e: Exception) {
+            throw OpenID4VPExceptions.InvalidData(
+                "response_uri is not a valid URI: $responseUri",
+                className,
+                "RESPONSE_URI_HOST_MISMATCH"
+            )
+        }
+
+        if (parsedUri.scheme?.lowercase() != "https") {
+            throw OpenID4VPExceptions.InvalidData(
+                "response_uri must use HTTPS for x509_san_dns client_id_scheme",
+                className,
+                "NOT_HTTPS"
+            )
+        }
+
+        if (parsedUri.host?.equals(dnsName, ignoreCase = true) != true) {
+            throw OpenID4VPExceptions.InvalidData(
+                "response_uri host '${parsedUri.host}' does not match client_id DNS name '$dnsName'",
+                className,
+                "RESPONSE_URI_HOST_MISMATCH"
+            )
+        }
+
+        // Step 8: the chain must end at one of the wallet's trust anchors
+        validateTrustChain(certChain)
+    }
+
+    private fun validateTrustChain(chain: List<X509Certificate>) {
+        val trustAnchors = parseTrustAnchors()
+        if (trustAnchors.isEmpty()) {
+            throw OpenID4VPExceptions.InvalidData(
+                "No trust anchors are configured to validate the x5c certificate chain",
+                className,
+                "MISSING_TRUST_STORE",
+                notifyVerifier = false
+            )
+        }
+        try {
+            validateCertificationPath(chain, trustAnchors)
+        } catch (e: GeneralSecurityException) {
+            throw OpenID4VPExceptions.InvalidData(
+                "x5c certificate chain is not trusted: ${e.message}",
+                className,
+                "CERT_CHAIN_INVALID",
+                cause = e
+            )
+        }
+    }
+
+    private fun parseTrustAnchors(): List<X509Certificate> {
+        return walletConfig.verifierTrustAnchors.mapIndexed { index, trustAnchor ->
+            try {
+                parseX509Certificate(Base64.decode(trustAnchor))
             } catch (e: Exception) {
                 throw OpenID4VPExceptions.InvalidData(
-                    "response_uri is not a valid URI: $responseUri",
+                    "verifierTrustAnchors[$index] in the wallet configuration is not a base64-encoded DER X.509 certificate",
                     className,
-                    "RESPONSE_URI_HOST_MISMATCH"
-                )
-            }
-
-            if (parsedUri.scheme?.lowercase() != "https") {
-                throw OpenID4VPExceptions.InvalidData(
-                    "response_uri must use HTTPS for x509_san_dns client_id_scheme",
-                    className,
-                    "NOT_HTTPS"
-                )
-            }
-
-            if (parsedUri.host != dnsName) {
-                throw OpenID4VPExceptions.InvalidData(
-                    "response_uri host '${parsedUri.host}' does not match client_id DNS name '$dnsName'",
-                    className,
-                    "RESPONSE_URI_HOST_MISMATCH"
+                    "MISSING_TRUST_STORE",
+                    notifyVerifier = false,
+                    cause = e
                 )
             }
         }
     }
+
+    override fun certIdentity(): CertIdentity? {
+        val leaf = certChain.firstOrNull() ?: return null
+        val subject = X500Name.getInstance(leaf.subjectX500Principal.encoded)
+        return CertIdentity(
+            verifiedDnsName = dnsName,
+            organization = subject.firstValueOf(BCStyle.O),
+            commonName = subject.firstValueOf(BCStyle.CN),
+            validUntil = formatIso8601Utc(leaf.notAfter)
+        )
+    }
+
+    // bcprov X500Name only: inji-wallet excludes bcpkix and Android has no javax.naming.
+    private fun X500Name.firstValueOf(oid: ASN1ObjectIdentifier): String? {
+        val value = getRDNs(oid).firstOrNull()?.first?.value ?: return null
+        // valueToString would escape "," as "\,", so read the raw string where possible.
+        return if (value is ASN1String) value.string else IETFUtils.valueToString(value)
+    }
+
+    // SimpleDateFormat rather than java.time: the library's minSdk (23) is below java.time's API 26.
+    private fun formatIso8601Utc(date: Date): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+            .format(date)
 
     private fun extractSanDnsNames(cert: X509Certificate): List<String> {
         return cert.subjectAlternativeNames
             ?.filter { (it[0] as? Int) == 2 }  // 2 = dNSName per RFC 5280
             ?.mapNotNull { it[1] as? String }
             ?: emptyList()
-    }
-
-    // Matches exact name or single-level wildcard (*.example.com matches sub.example.com only)
-    private fun matchesDnsName(sanEntry: String, name: String): Boolean {
-        if (!sanEntry.startsWith("*.")) return sanEntry.equals(name, ignoreCase = true)
-        val suffix = sanEntry.substring(1) // ".example.com"
-        return name.endsWith(suffix, ignoreCase = true) &&
-               name.indexOf('.') == name.length - suffix.length
     }
 }
