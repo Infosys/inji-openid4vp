@@ -97,6 +97,14 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     }
 
     @Test
+    fun acceptsResponseUriWhoseHostDiffersFromClientIdDnsNameOnlyByCase() {
+        validate(
+            createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
+            responseUri = "https://${dnsName.uppercase()}/response"
+        )
+    }
+
+    @Test
     fun acceptsLeafIssuedByIntermediateThatChainsToTrustedRoot() {
         val intermediate = createCa("C=IN,O=SanDns Test,CN=SanDns Test Issuing CA", issuer = root)
 
