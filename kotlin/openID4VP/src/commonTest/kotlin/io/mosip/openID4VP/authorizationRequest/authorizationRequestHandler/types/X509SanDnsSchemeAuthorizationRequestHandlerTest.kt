@@ -1,10 +1,22 @@
 package io.mosip.openID4VP.authorizationRequest.authorizationRequestHandler.types
 
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import io.mosip.openID4VP.authorizationRequest.AuthorizationDcqlRequest
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.CLIENT_ID
+import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.REQUEST
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.RESPONSE_URI
+import io.mosip.openID4VP.authorizationRequest.LdpVpFormatSupported
 import io.mosip.openID4VP.authorizationRequest.WalletConfig
+import io.mosip.openID4VP.common.OpenID4VPErrorCodes
+import io.mosip.openID4VP.common.decodeFromBase64Url
+import io.mosip.openID4VP.common.encodeToBase64Url
+import io.mosip.openID4VP.constants.ClientIdPrefix
+import io.mosip.openID4VP.constants.ProofType
 import io.mosip.openID4VP.constants.SignatureAlgorithm
 import io.mosip.openID4VP.constants.SpecVersion
+import io.mosip.openID4VP.constants.VPFormatType
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x509.BasicConstraints
@@ -27,11 +39,14 @@ import java.time.Instant
 import java.util.Base64
 import java.util.Date
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -42,6 +57,21 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     private val responseUri = "https://$dnsName/response"
 
     private val root = createCa("C=IN,O=SanDns Test,CN=SanDns Test Root CA")
+
+    @BeforeTest
+    fun setUp() {
+        mockkStatic("io.mosip.openID4VP.common.EncoderKt")
+        every { encodeToBase64Url(any()) } answers {
+            Base64.getUrlEncoder().withoutPadding().encodeToString(firstArg())
+        }
+        mockkStatic("io.mosip.openID4VP.common.DecoderKt")
+        every { decodeFromBase64Url(any()) } answers { Base64.getUrlDecoder().decode(firstArg<String>()) }
+    }
+
+    @AfterTest
+    fun tearDown() {
+        unmockkAll()
+    }
 
     private fun validate(
         leaf: TestLeaf,
@@ -304,6 +334,112 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     }
 
     @Test
+    fun extractPublicKeyRejectsAlgorithmThatDoesNotMatchTheLeafKey() {
+        val handler = X509SanDnsSchemeAuthorizationRequestHandler(
+            clientId = clientId,
+            specVersion = SpecVersion.V1,
+            authorizationRequestParameters = mutableMapOf(),
+            walletConfig = WalletConfig(),
+            setResponseDispatchInfo = {},
+            walletNonce = "wallet-nonce"
+        )
+        val ed25519Leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyPair = generateEd25519KeyPair())
+        val p256Leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
+
+        assertRejectedWith("ALG_KEY_MISMATCH") {
+            handler.extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(ed25519Leaf.x5cEntry)))
+        }
+        assertRejectedWith("ALG_KEY_MISMATCH") {
+            handler.extractPublicKey(SignatureAlgorithm.EdDSA, mapOf("x5c" to listOf(p256Leaf.x5cEntry)))
+        }
+    }
+
+    @Test
+    fun rejectsLeafWhoseKeyUsageDoesNotAllowDigitalSignature() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyUsage = KeyUsage.keyAgreement)
+
+        assertRejectedWith("CERT_KEY_USAGE_INVALID") { validate(leaf) }
+    }
+
+    @Test
+    fun acceptsLeafWithoutAKeyUsageExtension() {
+        validate(createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyUsage = null))
+    }
+
+    @Test
+    fun acceptsLeafWhoseKeyUsageAllowsDigitalSignatureAmongOthers() {
+        validate(
+            createLeaf(
+                sanDnsNames = listOf(dnsName),
+                issuer = root,
+                keyUsage = KeyUsage.digitalSignature or KeyUsage.keyAgreement
+            )
+        )
+    }
+
+    @Test
+    fun defaultWalletConfigAllowsEs256AndEdDsaRequestObjectSigning() {
+        assertEquals(
+            listOf(SignatureAlgorithm.EdDSA, SignatureAlgorithm.ES256),
+            WalletConfig().requestObjectSigningAlgValuesSupported
+        )
+    }
+
+    @Test
+    fun acceptsRequestObjectSignedWithEs256ByAP256LeafUnderTheDefaultSigningAlgorithms() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
+
+        val request = handleRequestByValue(signedRequestObject(leaf, alg = "ES256"))
+
+        assertIs<AuthorizationDcqlRequest>(request)
+        assertEquals(clientId, request.clientId)
+        assertEquals(dnsName, request.certIdentity?.verifiedDnsName)
+    }
+
+    @Test
+    fun acceptsRequestObjectSignedWithEdDsaByAnEd25519Leaf() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyPair = generateEd25519KeyPair())
+
+        val request = handleRequestByValue(signedRequestObject(leaf, alg = "EdDSA"))
+
+        assertIs<AuthorizationDcqlRequest>(request)
+        assertEquals(clientId, request.clientId)
+    }
+
+    @Test
+    fun rejectsRequestObjectThatClaimsEs256WhenTheLeafKeyIsEd25519() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyPair = generateEd25519KeyPair())
+
+        assertRequestObjectRejected(
+            signedRequestObject(leaf, alg = "ES256"),
+            "Signing algorithm ES256 does not match the leaf certificate key"
+        )
+    }
+
+    @Test
+    fun rejectsRequestObjectThatClaimsEdDsaWhenTheLeafKeyIsP256() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
+
+        assertRequestObjectRejected(
+            signedRequestObject(leaf, alg = "EdDSA"),
+            "Signing algorithm EdDSA does not match the leaf certificate key"
+        )
+    }
+
+    @Test
+    fun rejectsRequestObjectThatIsNotSignedWithTheLeafKey() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
+        val otherKey = generateKeyPair().private
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            handleRequestByValue(signedRequestObject(leaf, alg = "ES256", signingKey = otherKey))
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT, exception.errorCode)
+        assertTrue(exception.message.contains("JWS signature verification failed"), exception.message)
+    }
+
+    @Test
     fun certIdentityHoldsDnsNameOrganizationCommonNameAndExpiryOfTheLeaf() {
         val notAfterSeconds = (System.currentTimeMillis() + 365 * DAY_IN_MILLIS) / 1000
         val leaf = createLeaf(
@@ -343,6 +479,34 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     }
 
     @Test
+    fun certIdentityReadsOrganizationFromAMultivaluedRdnWhereCommonNameSortsFirst() {
+        val leaf = createLeaf(
+            sanDnsNames = listOf(dnsName),
+            issuer = root,
+            subject = "C=IN,CN=A+O=Demo Bank"
+        )
+
+        val identity = validate(leaf).certIdentity()
+
+        assertEquals("Demo Bank", identity?.organization)
+        assertEquals("A", identity?.commonName)
+    }
+
+    @Test
+    fun certIdentityReadsCommonNameFromAMultivaluedRdnWhereOrganizationSortsFirst() {
+        val leaf = createLeaf(
+            sanDnsNames = listOf(dnsName),
+            issuer = root,
+            subject = "C=IN,CN=A Very Long Common Name+O=Bank"
+        )
+
+        val identity = validate(leaf).certIdentity()
+
+        assertEquals("Bank", identity?.organization)
+        assertEquals("A Very Long Common Name", identity?.commonName)
+    }
+
+    @Test
     fun certIdentityIsNullWhenNoCertificateWasExtracted() {
         val handler = X509SanDnsSchemeAuthorizationRequestHandler(
             clientId = clientId,
@@ -354,6 +518,43 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         )
 
         assertNull(handler.certIdentity())
+    }
+
+    private fun signedRequestObject(
+        leaf: TestLeaf,
+        alg: String,
+        signingKey: PrivateKey = leaf.keyPair.private,
+    ): String {
+        val header = mapOf(
+            "typ" to X509HashTestData.REQUEST_OBJECT_TYPE,
+            "alg" to alg,
+            "x5c" to listOf(leaf.x5cEntry)
+        )
+        val payload = X509HashTestData.requestObjectPayload(clientId).toMutableMap()
+            .apply { put(RESPONSE_URI.value, responseUri) }
+        return X509HashTestData.signRequestObject(header, payload, signingKey)
+    }
+
+    private fun handleRequestByValue(request: String) = X509SanDnsSchemeAuthorizationRequestHandler(
+        clientId = clientId,
+        specVersion = SpecVersion.V1,
+        authorizationRequestParameters = mutableMapOf(CLIENT_ID.value to clientId, REQUEST.value to request),
+        walletConfig = WalletConfig(
+            vpFormatsSupported = mapOf(
+                VPFormatType.LDP_VC to LdpVpFormatSupported(proofTypeValues = listOf(ProofType.Ed25519Signature2020))
+            ),
+            clientIdPrefixesSupported = listOf(ClientIdPrefix.X509_SAN_DNS),
+            verifierTrustAnchors = listOf(root.x5cEntry)
+        ),
+        setResponseDispatchInfo = {},
+        walletNonce = "wallet-nonce"
+    ).handle()
+
+    private fun assertRequestObjectRejected(request: String, expectedMessage: String) {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> { handleRequestByValue(request) }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT, exception.errorCode)
+        assertEquals("Request URI response validation failed - $expectedMessage", exception.message)
     }
 
     private class TestCa(
@@ -397,15 +598,16 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         subject: String = "C=IN,O=Demo Bank,CN=Demo Verifier",
         notBefore: Date = Date(System.currentTimeMillis() - DAY_IN_MILLIS),
         notAfter: Date = Date(System.currentTimeMillis() + 365 * DAY_IN_MILLIS),
+        keyPair: KeyPair = generateKeyPair(),
+        keyUsage: Int? = KeyUsage.digitalSignature,
     ): TestLeaf {
-        val keyPair = generateKeyPair()
         val certificate = issueCertificate(
             subject = subject,
             issuerName = issuer.certificate.encodedSubjectName(),
             signingKey = issuer.keyPair.private,
             publicKey = keyPair.public,
             isCa = false,
-            keyUsage = KeyUsage.digitalSignature,
+            keyUsage = keyUsage,
             notBefore = notBefore,
             notAfter = notAfter,
             sanDnsNames = sanDnsNames
@@ -438,7 +640,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         signingKey: PrivateKey,
         publicKey: PublicKey,
         isCa: Boolean,
-        keyUsage: Int,
+        keyUsage: Int?,
         notBefore: Date,
         notAfter: Date,
         sanDnsNames: List<String>,
@@ -452,7 +654,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             publicKey
         )
             .addExtension(Extension.basicConstraints, true, BasicConstraints(isCa))
-            .addExtension(Extension.keyUsage, true, KeyUsage(keyUsage))
+        keyUsage?.let { builder.addExtension(Extension.keyUsage, true, KeyUsage(it)) }
         if (sanDnsNames.isNotEmpty()) {
             val generalNames = GeneralNames(sanDnsNames.map { GeneralName(GeneralName.dNSName, it) }.toTypedArray())
             builder.addExtension(Extension.subjectAlternativeName, false, generalNames)
@@ -465,6 +667,9 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         KeyPairGenerator.getInstance("EC", bouncyCastleProvider)
             .apply { initialize(ECGenParameterSpec("secp256r1")) }
             .generateKeyPair()
+
+    private fun generateEd25519KeyPair(): KeyPair =
+        KeyPairGenerator.getInstance("Ed25519", bouncyCastleProvider).generateKeyPair()
 
     // Keeps the encoded name, so that it matches the issuer name of the certificates it issues
     private fun X509Certificate.encodedSubjectName(): X500Name = X500Name.getInstance(subjectX500Principal.encoded)

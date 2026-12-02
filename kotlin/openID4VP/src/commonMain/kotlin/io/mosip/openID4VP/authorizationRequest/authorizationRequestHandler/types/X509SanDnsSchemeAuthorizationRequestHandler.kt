@@ -1,5 +1,6 @@
 package io.mosip.openID4VP.authorizationRequest.authorizationRequestHandler.types
 
+import com.nimbusds.jose.jwk.Curve
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.RESPONSE_URI
 import io.mosip.openID4VP.authorizationRequest.CertIdentity
 import io.mosip.openID4VP.authorizationRequest.WalletConfig
@@ -17,6 +18,7 @@ import java.net.URI
 import java.security.GeneralSecurityException
 import java.security.PublicKey
 import java.security.cert.X509Certificate
+import java.security.interfaces.ECPublicKey
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -29,6 +31,8 @@ import org.bouncycastle.asn1.x500.style.IETFUtils
 import org.bouncycastle.util.encoders.Base64
 
 private val className = X509SanDnsSchemeAuthorizationRequestHandler::class.simpleName!!
+
+private const val DIGITAL_SIGNATURE_KEY_USAGE = 0
 
 class X509SanDnsSchemeAuthorizationRequestHandler(
     clientId: String,
@@ -82,7 +86,37 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
         }
 
         certChain = x5cList.map { entry -> parseX509Certificate(Base64.decode(entry)) }
-        return certChain.first().publicKey
+        val leafCert = certChain.first()
+        validateKeyUsage(leafCert)
+        validateAlgorithmMatchesKey(algorithm, leafCert.publicKey)
+        return leafCert.publicKey
+    }
+
+    // A certificate without a keyUsage extension is accepted; one that has it must allow digitalSignature.
+    private fun validateKeyUsage(certificate: X509Certificate) {
+        val keyUsage = certificate.keyUsage ?: return
+        if (!keyUsage[DIGITAL_SIGNATURE_KEY_USAGE]) {
+            throw OpenID4VPExceptions.InvalidData(
+                "Key usage of the leaf certificate in x5c does not allow digitalSignature",
+                className,
+                "CERT_KEY_USAGE_INVALID"
+            )
+        }
+    }
+
+    private fun validateAlgorithmMatchesKey(algorithm: SignatureAlgorithm, publicKey: PublicKey) {
+        val isMatchingKey = when (algorithm) {
+            SignatureAlgorithm.EdDSA -> publicKey.algorithm.equals("Ed25519", ignoreCase = true)
+            SignatureAlgorithm.ES256 ->
+                publicKey is ECPublicKey && Curve.forECParameterSpec(publicKey.params) == Curve.P_256
+        }
+        if (!isMatchingKey) {
+            throw OpenID4VPExceptions.InvalidData(
+                "Signing algorithm ${algorithm.value} does not match the leaf certificate key",
+                className,
+                "ALG_KEY_MISMATCH"
+            )
+        }
     }
 
     // Steps 5–8: cert validity, SAN match, response_uri host check, RFC 5280 chain validation.
@@ -209,7 +243,11 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
 
     // bcprov X500Name only: inji-wallet excludes bcpkix and Android has no javax.naming.
     private fun X500Name.firstValueOf(oid: ASN1ObjectIdentifier): String? {
-        val value = getRDNs(oid).firstOrNull()?.first?.value ?: return null
+        // A multivalued RDN (CN=A+O=B) is returned whole by getRDNs, so pick the attribute by type.
+        val value = getRDNs(oid)
+            .flatMap { it.typesAndValues.asList() }
+            .firstOrNull { it.type == oid }
+            ?.value ?: return null
         // valueToString would escape "," as "\,", so read the raw string where possible.
         return if (value is ASN1String) value.string else IETFUtils.valueToString(value)
     }
