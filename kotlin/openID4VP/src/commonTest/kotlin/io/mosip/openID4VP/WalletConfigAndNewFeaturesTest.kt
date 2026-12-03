@@ -79,6 +79,17 @@ class WalletConfigTest {
     }
 
     @Test
+    fun `WalletConfig defaults include x509_hash client id prefix and ES256 signing algorithm`() {
+        val config = WalletConfig()
+
+        assertTrue(config.clientIdPrefixesSupported.contains(ClientIdPrefix.X509_HASH))
+        assertEquals(
+            listOf(SignatureAlgorithm.EdDSA, SignatureAlgorithm.ES256),
+            config.requestObjectSigningAlgValuesSupported
+        )
+    }
+
+    @Test
     fun `WalletConfig with trustedVerifiers passes them through`() {
         val verifiers = listOf(
             Verifier("client-1", listOf("https://example.com/response"))

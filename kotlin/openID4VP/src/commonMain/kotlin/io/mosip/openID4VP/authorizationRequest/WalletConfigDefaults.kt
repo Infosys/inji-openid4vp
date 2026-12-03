@@ -11,7 +11,7 @@ fun getDefaultResponseTypeSupported() =
     listOf(ResponseType.VP_TOKEN)
 
 fun getDefaultSignatureAlgorithmSupported() =
-    listOf(SignatureAlgorithm.EdDSA)
+    listOf(SignatureAlgorithm.EdDSA, SignatureAlgorithm.ES256)
 
 fun getDefaultEncryptionAlgorithmSupported() =
     listOf(EncryptionAlgorithm.ECDH_ES)
@@ -20,7 +20,12 @@ fun getDefaultEncryptionMethodSupported() =
     listOf(EncryptionMethod.A256GCM)
 
 fun getDefaultClientIdPrefixesSupported() =
-    listOf(ClientIdPrefix.PRE_REGISTERED, ClientIdPrefix.REDIRECT_URI, ClientIdPrefix.DECENTRALIZED_IDENTIFIER)
+    listOf(
+        ClientIdPrefix.PRE_REGISTERED,
+        ClientIdPrefix.REDIRECT_URI,
+        ClientIdPrefix.DECENTRALIZED_IDENTIFIER,
+        ClientIdPrefix.X509_HASH
+    )
 
 fun getDefaultVpFormatsSupported(): Map<VPFormatType, VPFormatSupported> =
     mapOf(
