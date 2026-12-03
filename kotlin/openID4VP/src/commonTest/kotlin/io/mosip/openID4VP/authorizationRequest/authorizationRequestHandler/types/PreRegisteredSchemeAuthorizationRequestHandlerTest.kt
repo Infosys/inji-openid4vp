@@ -141,7 +141,7 @@ class PreRegisteredSchemeAuthorizationRequestHandlerTest {
         val processedMetadata = handler.getWalletMetadata(walletConfig)
 
         assertEquals(
-            listOf(SignatureAlgorithm.EdDSA.value),
+            walletConfig.requestObjectSigningAlgValuesSupported!!.map { it.value },
             processedMetadata["request_object_signing_alg_values_supported"]
         )
     }

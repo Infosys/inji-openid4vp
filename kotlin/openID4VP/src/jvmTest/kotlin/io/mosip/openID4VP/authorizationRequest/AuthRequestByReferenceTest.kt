@@ -19,6 +19,7 @@ import io.mosip.openID4VP.constants.ClientIdPrefix.DECENTRALIZED_IDENTIFIER
 import io.mosip.openID4VP.constants.ClientIdPrefix.PRE_REGISTERED
 import io.mosip.openID4VP.constants.HttpMethod
 import io.mosip.openID4VP.constants.HttpMethod.GET
+import io.mosip.openID4VP.constants.SignatureAlgorithm
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions.InvalidData
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions.MismatchingClientIDInRequest
@@ -775,7 +776,14 @@ class AuthRequestByReferenceTest {
     @Test
     fun `should throw when alg is not-supported in wallet metadata`() {
 
-        openID4VP = OpenID4VP("test-OpenID4VP", WalletConfig(trustedVerifiers = trustedVerifiers))
+        // ES256 is a library default now, so restrict the wallet to EdDSA to make it unsupported
+        openID4VP = OpenID4VP(
+            "test-OpenID4VP",
+            WalletConfig(
+                trustedVerifiers = trustedVerifiers,
+                requestObjectSigningAlgValuesSupported = listOf(SignatureAlgorithm.EdDSA)
+            )
+        )
         val jwtHeader = buildJsonObject {
             put("typ", "oauth-authz-req+jwt")
             put("alg", "ES256")
