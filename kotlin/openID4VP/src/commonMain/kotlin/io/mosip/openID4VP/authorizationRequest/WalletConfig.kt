@@ -16,7 +16,9 @@ data class WalletConfig @JvmOverloads constructor(
     val isPresentationDefinitionUriSupported: Boolean = true,
     val trustedVerifiers: List<Verifier> = emptyList(),
     val validateTrustedVerifier: Boolean = true,
-    val verifierTrustAnchors: List<String> = emptyList()
+    val verifierTrustAnchors: List<String> = emptyList(),
+    // Dev/test only: x509_san_dns accepts a response_uri whose host differs from the client_id DNS name. Keep false in production.
+    val skipResponseUriHostMatch: Boolean = false
 ) : java.io.Serializable {
     @Suppress("UNCHECKED_CAST")
     fun toWalletMetadata(

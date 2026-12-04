@@ -23,6 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.logging.Logger
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
 import org.bouncycastle.asn1.ASN1String
 import org.bouncycastle.asn1.x500.X500Name
@@ -147,11 +148,12 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
         }
 
         if (parsedUri.host?.equals(dnsName, ignoreCase = true) != true) {
-            throw OpenID4VPExceptions.InvalidData(
-                "response_uri host '${parsedUri.host}' does not match client_id DNS name '$dnsName'",
-                className,
-                "RESPONSE_URI_HOST_MISMATCH"
-            )
+            val message = "response_uri host '${parsedUri.host}' does not match client_id DNS name '$dnsName'"
+            if (!walletConfig.skipResponseUriHostMatch) {
+                throw OpenID4VPExceptions.InvalidData(message, className, "RESPONSE_URI_HOST_MISMATCH")
+            }
+            Logger.getLogger(className)
+                .warning("$message; continuing because skipResponseUriHostMatch is enabled")
         }
     }
 

@@ -225,6 +225,7 @@ val openID4VP = OpenID4VP(
 | `trustedVerifiers`                          | `List<Verifier>`             | `emptyList()`                                              | Pre-configured trusted verifiers                              |
 | `validateTrustedVerifier`                   | `Boolean`                   | `true`                                                     | Whether to validate pre-registered verifiers                  |
 | `verifierTrustAnchors`                      | `List<String>`               | `emptyList()`                                              | CA certificates, each the standard base64 DER encoding used in `x5c`, that the certificate chain of an `x509_hash` Verifier must validate to. With none configured, `x509_hash` requests are rejected |
+| `skipResponseUriHostMatch`                  | `Boolean`                   | `false`                                                    | Dev/test only. When `true`, an `x509_san_dns` request is accepted even if the `response_uri` host differs from the `client_id` DNS name (a warning is logged). The HTTPS check and the certificate checks still apply. Keep `false` in production |
 
 ### Configuring Trusted Verifiers
 

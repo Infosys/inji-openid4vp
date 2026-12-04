@@ -78,6 +78,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         intermediates: List<X509Certificate> = emptyList(),
         responseUri: String = this.responseUri,
         trustAnchors: List<String> = listOf(root.x5cEntry),
+        skipResponseUriHostMatch: Boolean = false,
     ): X509SanDnsSchemeAuthorizationRequestHandler {
         val parameters = mutableMapOf<String, Any>(
             CLIENT_ID.value to clientId,
@@ -87,7 +88,10 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             clientId = clientId,
             specVersion = SpecVersion.V1,
             authorizationRequestParameters = parameters,
-            walletConfig = WalletConfig(verifierTrustAnchors = trustAnchors),
+            walletConfig = WalletConfig(
+                verifierTrustAnchors = trustAnchors,
+                skipResponseUriHostMatch = skipResponseUriHostMatch
+            ),
             setResponseDispatchInfo = {},
             walletNonce = "wallet-nonce"
         )
@@ -275,6 +279,36 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             validate(
                 createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
                 responseUri = "https://evil.example.org/response"
+            )
+        }
+    }
+
+    @Test
+    fun acceptsResponseUriWhoseHostDiffersFromClientIdDnsNameWhenHostMatchIsSkipped() {
+        validate(
+            createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
+            responseUri = "https://evil.example.org/response",
+            skipResponseUriHostMatch = true
+        )
+    }
+
+    @Test
+    fun stillRejectsNonHttpsResponseUriWhenHostMatchIsSkipped() {
+        assertRejectedWith("NOT_HTTPS") {
+            validate(
+                createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
+                responseUri = "http://evil.example.org/response",
+                skipResponseUriHostMatch = true
+            )
+        }
+    }
+
+    @Test
+    fun stillRejectsLeafWhoseSanDoesNotMatchClientIdWhenHostMatchIsSkipped() {
+        assertCertificateRejected("No dNSName Subject Alternative Name") {
+            validate(
+                createLeaf(sanDnsNames = listOf("other.example.org"), issuer = root),
+                skipResponseUriHostMatch = true
             )
         }
     }
