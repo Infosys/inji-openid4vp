@@ -23,7 +23,10 @@ enum class ClientIdPrefix(val value: String) {
                     "client_id_scheme is not supported for client_id_prefix ${X509_HASH.value}",
                     ClientIdPrefix::class.simpleName!!
                 )
-                X509_SAN_DNS -> ClientIdScheme.X509_SAN_DNS.value
+                X509_SAN_DNS -> throw OpenID4VPExceptions.InvalidData(
+                    "client_id_scheme is not supported for client_id_prefix ${X509_SAN_DNS.value}",
+                    ClientIdPrefix::class.simpleName!!
+                )
             }
         }
     }

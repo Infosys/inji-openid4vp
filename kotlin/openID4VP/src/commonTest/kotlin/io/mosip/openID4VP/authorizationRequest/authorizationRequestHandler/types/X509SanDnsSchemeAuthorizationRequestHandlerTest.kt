@@ -97,10 +97,81 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         return handler
     }
 
+    private fun handlerTrusting(vararg trustedRoots: TestCa) = X509SanDnsSchemeAuthorizationRequestHandler(
+        clientId = clientId,
+        specVersion = SpecVersion.V1,
+        authorizationRequestParameters = mutableMapOf(),
+        walletConfig = WalletConfig(verifierTrustAnchors = trustedRoots.map { it.x5cEntry }),
+        setResponseDispatchInfo = {},
+        walletNonce = "wallet-nonce"
+    )
+
     private fun assertRejectedWith(expectedCode: String, block: () -> Unit): OpenID4VPExceptions.InvalidData {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> { block() }
         assertEquals(expectedCode, exception.errorCode)
         return exception
+    }
+
+    private fun assertCertificateRejected(expectedMessage: String, block: () -> Unit): OpenID4VPExceptions.InvalidData {
+        val exception = assertRejectedWith(OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT, block)
+        assertTrue(exception.message.contains(expectedMessage), exception.message)
+        return exception
+    }
+
+    private fun handlerFor(
+        clientId: String,
+        walletConfig: WalletConfig = WalletConfig(clientIdPrefixesSupported = listOf(ClientIdPrefix.X509_SAN_DNS)),
+    ) = X509SanDnsSchemeAuthorizationRequestHandler(
+        clientId = clientId,
+        specVersion = SpecVersion.V1,
+        authorizationRequestParameters = mutableMapOf(),
+        walletConfig = walletConfig,
+        setResponseDispatchInfo = {},
+        walletNonce = "wallet-nonce"
+    )
+
+    @Test
+    fun validateClientIdAcceptsADnsName() {
+        listOf("verifier.example.com", "Verifier.Example.COM", "localhost", "a-b.example1.com", "xn--bcher-kva.example")
+            .forEach { handlerFor("x509_san_dns:$it").validateClientId() }
+    }
+
+    @Test
+    fun validateClientIdRejectsWhenThePrefixIsNotSupportedByTheWallet() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            handlerFor(
+                clientId,
+                WalletConfig(clientIdPrefixesSupported = listOf(ClientIdPrefix.PRE_REGISTERED))
+            ).validateClientId()
+        }
+
+        assertEquals("client_id_prefix x509_san_dns is not supported by wallet", exception.message)
+    }
+
+    @Test
+    fun validateClientIdRejectsWhatIsNotADnsName() {
+        listOf(
+            "",
+            "*.example.com",
+            "verifier.example.com.",
+            "verifier.example.com\n",
+            "verifier.example.com:8443",
+            "https://verifier.example.com",
+            "verifier.example.com/response",
+            "verifier..example.com",
+            "-verifier.example.com",
+            "verifier-.example.com",
+            "verifier example.com",
+            "verifier_example.com",
+            "a".repeat(64) + ".example.com",
+            List(60) { "abcd" }.joinToString(".")
+        ).forEach { invalidDnsName ->
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>("'$invalidDnsName' must be rejected") {
+                handlerFor("x509_san_dns:$invalidDnsName").validateClientId()
+            }
+
+            assertEquals("client_id must be x509_san_dns:<DNS name of the Verifier>", exception.message)
+        }
     }
 
     @Test
@@ -160,22 +231,31 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     @Test
     fun rejectsSanThatIsOnlyAWildcard() {
-        assertRejectedWith("SAN_MISMATCH") {
+        assertCertificateRejected(SAN_MISMATCH_MESSAGE) {
             validate(createLeaf(sanDnsNames = listOf("*.example.com"), issuer = root))
         }
     }
 
     @Test
     fun rejectsLeafWithoutSanEvenWhenCommonNameMatches() {
-        assertRejectedWith("SAN_MISMATCH") {
+        assertCertificateRejected(SAN_MISMATCH_MESSAGE) {
             validate(createLeaf(subject = "C=IN,O=Demo Bank,CN=$dnsName", sanDnsNames = emptyList(), issuer = root))
         }
     }
 
     @Test
     fun rejectsSanForADifferentDomain() {
-        assertRejectedWith("SAN_MISMATCH") {
+        assertCertificateRejected(SAN_MISMATCH_MESSAGE) {
             validate(createLeaf(sanDnsNames = listOf("other.example.com"), issuer = root))
+        }
+    }
+
+    @Test
+    fun rejectsLeafWhoseSanExtensionCannotBeRead() {
+        val truncatedSanExtension = byteArrayOf(0x30, 0x05, 0x01)
+
+        assertCertificateRejected("Subject Alternative Name extension of the leaf certificate in x5c could not be read") {
+            validate(createLeaf(sanDnsNames = emptyList(), issuer = root, rawSanExtension = truncatedSanExtension))
         }
     }
 
@@ -208,7 +288,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             notAfter = Date(System.currentTimeMillis() - DAY_IN_MILLIS)
         )
 
-        assertRejectedWith("CERT_EXPIRED") { validate(expired) }
+        assertCertificateRejected("Leaf certificate in x5c has expired") { validate(expired) }
     }
 
     @Test
@@ -220,12 +300,12 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             notAfter = Date(System.currentTimeMillis() + 10 * DAY_IN_MILLIS)
         )
 
-        assertRejectedWith("CERT_NOT_YET_VALID") { validate(notYetValid) }
+        assertCertificateRejected("Leaf certificate in x5c is not yet valid") { validate(notYetValid) }
     }
 
     @Test
     fun rejectsSelfSignedLeafThatIsNotATrustAnchor() {
-        assertRejectedWith("CERT_CHAIN_INVALID") {
+        assertCertificateRejected("x5c certificate chain is not trusted") {
             validate(createSelfSignedLeaf(sanDnsNames = listOf(dnsName)))
         }
     }
@@ -234,7 +314,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     fun rejectsLeafIssuedByACaThatIsNotATrustAnchor() {
         val otherRoot = createCa("C=IN,O=Other,CN=Other Root CA")
 
-        assertRejectedWith("CERT_CHAIN_INVALID") {
+        assertCertificateRejected("x5c certificate chain is not trusted") {
             validate(createLeaf(sanDnsNames = listOf(dnsName), issuer = otherRoot))
         }
     }
@@ -243,7 +323,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     fun rejectsChainThatLeavesOutTheIntermediateCertificate() {
         val intermediate = createCa("C=IN,O=SanDns Test,CN=SanDns Test Issuing CA", issuer = root)
 
-        assertRejectedWith("CERT_CHAIN_INVALID") {
+        assertCertificateRejected("x5c certificate chain is not trusted") {
             validate(createLeaf(sanDnsNames = listOf(dnsName), issuer = intermediate))
         }
     }
@@ -257,7 +337,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             notAfter = Date(System.currentTimeMillis() - DAY_IN_MILLIS)
         )
 
-        assertRejectedWith("CERT_CHAIN_INVALID") {
+        assertCertificateRejected("x5c certificate chain is not trusted") {
             validate(
                 createLeaf(sanDnsNames = listOf(dnsName), issuer = expiredIntermediate),
                 intermediates = listOf(expiredIntermediate.certificate)
@@ -267,7 +347,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     @Test
     fun rejectsAndDoesNotNotifyVerifierWhenNoTrustAnchorsAreConfigured() {
-        val exception = assertRejectedWith("MISSING_TRUST_STORE") {
+        val exception = assertCertificateRejected("No trust anchors are configured") {
             validate(createLeaf(sanDnsNames = listOf(dnsName), issuer = root), trustAnchors = emptyList())
         }
 
@@ -276,7 +356,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     @Test
     fun rejectsAndDoesNotNotifyVerifierWhenATrustAnchorIsNotACertificate() {
-        val exception = assertRejectedWith("MISSING_TRUST_STORE") {
+        val exception = assertCertificateRejected("verifierTrustAnchors[1] in the wallet configuration") {
             validate(
                 createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
                 trustAnchors = listOf(root.x5cEntry, "not a certificate")
@@ -289,7 +369,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     @Test
     fun chainFailureNotifiesVerifierLikeTheOtherSanDnsChecks() {
-        val exception = assertRejectedWith("CERT_CHAIN_INVALID") {
+        val exception = assertCertificateRejected("x5c certificate chain is not trusted") {
             validate(createSelfSignedLeaf(sanDnsNames = listOf(dnsName)))
         }
 
@@ -299,14 +379,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     @Test
     fun extractPublicKeyReturnsTheLeafPublicKey() {
         val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
-        val handler = X509SanDnsSchemeAuthorizationRequestHandler(
-            clientId = clientId,
-            specVersion = SpecVersion.V1,
-            authorizationRequestParameters = mutableMapOf(),
-            walletConfig = WalletConfig(),
-            setResponseDispatchInfo = {},
-            walletNonce = "wallet-nonce"
-        )
+        val handler = handlerTrusting(root)
 
         val publicKey = handler.extractPublicKey(
             SignatureAlgorithm.ES256,
@@ -327,29 +400,84 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             walletNonce = "wallet-nonce"
         )
 
-        assertRejectedWith("MISSING_X5C") { handler.extractPublicKey(SignatureAlgorithm.ES256, emptyMap()) }
-        assertRejectedWith("MISSING_X5C") {
+        assertCertificateRejected("x5c certificate chain is missing in the JWS header") { handler.extractPublicKey(SignatureAlgorithm.ES256, emptyMap()) }
+        assertCertificateRejected("x5c certificate chain is missing in the JWS header") {
             handler.extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to emptyList<String>()))
         }
     }
 
     @Test
-    fun extractPublicKeyRejectsAlgorithmThatDoesNotMatchTheLeafKey() {
-        val handler = X509SanDnsSchemeAuthorizationRequestHandler(
-            clientId = clientId,
-            specVersion = SpecVersion.V1,
-            authorizationRequestParameters = mutableMapOf(),
-            walletConfig = WalletConfig(),
-            setResponseDispatchInfo = {},
-            walletNonce = "wallet-nonce"
+    fun extractPublicKeyRejectsCertificatesThatFailValidationWithoutNeedingValidateClientAuthenticity() {
+        val otherRoot = createCa("C=IN,O=Other,CN=Other Root CA")
+        val expired = createLeaf(
+            sanDnsNames = listOf(dnsName),
+            issuer = root,
+            notBefore = Date(System.currentTimeMillis() - 10 * DAY_IN_MILLIS),
+            notAfter = Date(System.currentTimeMillis() - DAY_IN_MILLIS)
         )
+        val otherDomain = createLeaf(sanDnsNames = listOf("other.example.com"), issuer = root)
+        val untrusted = createLeaf(sanDnsNames = listOf(dnsName), issuer = otherRoot)
+
+        assertCertificateRejected("Leaf certificate in x5c has expired") {
+            handlerTrusting(root).extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(expired.x5cEntry)))
+        }
+        assertCertificateRejected(SAN_MISMATCH_MESSAGE) {
+            handlerTrusting(root).extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(otherDomain.x5cEntry)))
+        }
+        assertCertificateRejected("x5c certificate chain is not trusted") {
+            handlerTrusting(root).extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(untrusted.x5cEntry)))
+        }
+    }
+
+    @Test
+    fun extractPublicKeyRejectsAndDoesNotNotifyVerifierWhenNoTrustAnchorsAreConfigured() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
+
+        val exception = assertCertificateRejected("No trust anchors are configured") {
+            handlerTrusting().extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(leaf.x5cEntry)))
+        }
+
+        assertFalse(exception.notifyVerifier)
+    }
+
+    @Test
+    fun certIdentityStaysNullWhenTheCertificateFailsValidation() {
+        val untrusted = createLeaf(sanDnsNames = listOf(dnsName), issuer = createCa("C=IN,O=Other,CN=Other Root CA"))
+        val handler = handlerTrusting(root)
+
+        assertCertificateRejected("x5c certificate chain is not trusted") {
+            handler.extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(untrusted.x5cEntry)))
+        }
+
+        assertNull(handler.certIdentity())
+    }
+
+    @Test
+    fun rejectsUntrustedCertificateBeforeVerifyingTheRequestObjectSignature() {
+        val untrusted = createLeaf(sanDnsNames = listOf(dnsName), issuer = createCa("C=IN,O=Other,CN=Other Root CA"))
+        val otherKey = generateKeyPair().private
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            handleRequestByValue(signedRequestObject(untrusted, alg = "ES256", signingKey = otherKey))
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT, exception.errorCode)
+        assertTrue(
+            exception.message.startsWith("Request URI response validation failed - x5c certificate chain is not trusted"),
+            exception.message
+        )
+    }
+
+    @Test
+    fun extractPublicKeyRejectsAlgorithmThatDoesNotMatchTheLeafKey() {
+        val handler = handlerTrusting(root)
         val ed25519Leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyPair = generateEd25519KeyPair())
         val p256Leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
 
-        assertRejectedWith("ALG_KEY_MISMATCH") {
+        assertCertificateRejected("does not match the leaf certificate key") {
             handler.extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(ed25519Leaf.x5cEntry)))
         }
-        assertRejectedWith("ALG_KEY_MISMATCH") {
+        assertCertificateRejected("does not match the leaf certificate key") {
             handler.extractPublicKey(SignatureAlgorithm.EdDSA, mapOf("x5c" to listOf(p256Leaf.x5cEntry)))
         }
     }
@@ -358,7 +486,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     fun rejectsLeafWhoseKeyUsageDoesNotAllowDigitalSignature() {
         val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, keyUsage = KeyUsage.keyAgreement)
 
-        assertRejectedWith("CERT_KEY_USAGE_INVALID") { validate(leaf) }
+        assertCertificateRejected("does not allow digitalSignature") { validate(leaf) }
     }
 
     @Test
@@ -600,6 +728,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         notAfter: Date = Date(System.currentTimeMillis() + 365 * DAY_IN_MILLIS),
         keyPair: KeyPair = generateKeyPair(),
         keyUsage: Int? = KeyUsage.digitalSignature,
+        rawSanExtension: ByteArray? = null,
     ): TestLeaf {
         val certificate = issueCertificate(
             subject = subject,
@@ -610,7 +739,8 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             keyUsage = keyUsage,
             notBefore = notBefore,
             notAfter = notAfter,
-            sanDnsNames = sanDnsNames
+            sanDnsNames = sanDnsNames,
+            rawSanExtension = rawSanExtension
         )
         return TestLeaf(certificate, keyPair)
     }
@@ -644,6 +774,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         notBefore: Date,
         notAfter: Date,
         sanDnsNames: List<String>,
+        rawSanExtension: ByteArray? = null,
     ): X509Certificate {
         val builder = JcaX509v3CertificateBuilder(
             issuerName,
@@ -659,6 +790,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             val generalNames = GeneralNames(sanDnsNames.map { GeneralName(GeneralName.dNSName, it) }.toTypedArray())
             builder.addExtension(Extension.subjectAlternativeName, false, generalNames)
         }
+        rawSanExtension?.let { builder.addExtension(Extension.subjectAlternativeName, false, it) }
         val signer = JcaContentSignerBuilder("SHA256withECDSA").setProvider(bouncyCastleProvider).build(signingKey)
         return JcaX509CertificateConverter().setProvider(bouncyCastleProvider).getCertificate(builder.build(signer))
     }
@@ -676,6 +808,8 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     private companion object {
         const val DAY_IN_MILLIS = 24 * 60 * 60 * 1000L
+        const val SAN_MISMATCH_MESSAGE =
+            "No dNSName Subject Alternative Name of the leaf certificate in x5c matches the client_id DNS name"
         val bouncyCastleProvider = BouncyCastleProvider()
         val serialNumbers = AtomicLong(0)
     }
