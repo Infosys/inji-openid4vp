@@ -463,7 +463,7 @@ abstract class ClientIdPrefixBasedAuthorizationRequestHandler(
         }
     }
 
-    fun createAuthorizationRequest(): AuthorizationRequest {
+    open fun createAuthorizationRequest(): AuthorizationRequest {
         return specVersionHandler.getAuthorizationRequest(authorizationRequestParameters)
     }
 

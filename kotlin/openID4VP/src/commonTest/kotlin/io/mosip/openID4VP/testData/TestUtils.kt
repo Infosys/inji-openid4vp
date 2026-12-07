@@ -203,7 +203,7 @@ fun assertWalletConfigAndMetadata(
     if (walletMetadata.containsKey("client_id_schemes_supported")) {
         assertEquals(
             walletConfig.clientIdPrefixesSupported
-                .filter { it != ClientIdPrefix.X509_HASH }
+                .filter { it != ClientIdPrefix.X509_HASH && it != ClientIdPrefix.X509_SAN_DNS }
                 .map { ClientIdPrefix.toClientIdScheme(it) },
             walletMetadata["client_id_schemes_supported"]
         )

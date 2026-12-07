@@ -57,16 +57,20 @@ class ConstantsTest {
         assertEquals("redirect_uri", ClientIdPrefix.REDIRECT_URI.value)
         assertEquals("decentralized_identifier", ClientIdPrefix.DECENTRALIZED_IDENTIFIER.value)
         assertEquals("x509_hash", ClientIdPrefix.X509_HASH.value)
+        assertEquals("x509_san_dns", ClientIdPrefix.X509_SAN_DNS.value)
         assertNull(ClientIdPrefix.fromValue("unknown"))
     }
 
     @Test
-    fun `ClientIdPrefix maps to the Draft 23 Client Identifier Scheme and rejects x509_hash as unsupported`() {
+    fun `ClientIdPrefix maps to the Draft 23 Client Identifier Scheme and rejects x509_hash and x509_san_dns as unsupported`() {
         assertEquals("pre-registered", ClientIdPrefix.toClientIdScheme(ClientIdPrefix.PRE_REGISTERED))
         assertEquals("redirect_uri", ClientIdPrefix.toClientIdScheme(ClientIdPrefix.REDIRECT_URI))
         assertEquals("did", ClientIdPrefix.toClientIdScheme(ClientIdPrefix.DECENTRALIZED_IDENTIFIER))
         assertFailsWith<OpenID4VPExceptions.InvalidData> {
             ClientIdPrefix.toClientIdScheme(ClientIdPrefix.X509_HASH)
+        }
+        assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            ClientIdPrefix.toClientIdScheme(ClientIdPrefix.X509_SAN_DNS)
         }
     }
 

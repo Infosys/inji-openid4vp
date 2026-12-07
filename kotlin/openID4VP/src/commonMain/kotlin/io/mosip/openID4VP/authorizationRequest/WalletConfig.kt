@@ -16,7 +16,9 @@ data class WalletConfig @JvmOverloads constructor(
     val isPresentationDefinitionUriSupported: Boolean = true,
     val trustedVerifiers: List<Verifier> = emptyList(),
     val validateTrustedVerifier: Boolean = true,
-    val verifierTrustAnchors: List<String> = emptyList()
+    val verifierTrustAnchors: List<String> = emptyList(),
+    // Dev/test only: x509_san_dns accepts a response_uri whose host differs from the client_id DNS name. Keep false in production.
+    val skipResponseUriHostMatch: Boolean = false
 ) : java.io.Serializable {
     @Suppress("UNCHECKED_CAST")
     fun toWalletMetadata(
@@ -59,7 +61,7 @@ data class WalletConfig @JvmOverloads constructor(
                     walletMetadata["presentation_definition_uri_supported"] = isPresentationDefinitionUriSupported
                     walletMetadata["vp_formats_supported"] = vpFormats
                     walletMetadata["client_id_schemes_supported"] = clientIdPrefixesSupported
-                        .filter { it != ClientIdPrefix.X509_HASH }
+                        .filter { it != ClientIdPrefix.X509_HASH && it != ClientIdPrefix.X509_SAN_DNS }
                         .map { ClientIdPrefix.toClientIdScheme(it) }
                     requestObjectSigningAlgValuesSupported?.let {
                         walletMetadata["request_object_signing_alg_values_supported"] = it.map { alg -> alg.value }

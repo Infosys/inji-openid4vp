@@ -24,7 +24,8 @@ fun getDefaultClientIdPrefixesSupported() =
         ClientIdPrefix.PRE_REGISTERED,
         ClientIdPrefix.REDIRECT_URI,
         ClientIdPrefix.DECENTRALIZED_IDENTIFIER,
-        ClientIdPrefix.X509_HASH
+        ClientIdPrefix.X509_HASH,
+        ClientIdPrefix.X509_SAN_DNS
     )
 
 fun getDefaultVpFormatsSupported(): Map<VPFormatType, VPFormatSupported> =

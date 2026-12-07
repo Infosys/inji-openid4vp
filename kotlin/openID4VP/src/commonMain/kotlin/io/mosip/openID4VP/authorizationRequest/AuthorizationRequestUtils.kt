@@ -66,6 +66,14 @@ fun getAuthorizationRequestHandler(
             setResponseDispatchInfo = setResponseDispatchInfo,
             walletNonce = walletNonce
         )
+        ClientIdPrefix.X509_SAN_DNS.value -> X509SanDnsSchemeAuthorizationRequestHandler(
+            clientId = clientId,
+            specVersion = specVersion,
+            authorizationRequestParameters = authorizationRequestParameters,
+            walletConfig = walletConfig,
+            setResponseDispatchInfo = setResponseDispatchInfo,
+            walletNonce = walletNonce
+        )
         else -> {
             PreRegisteredSchemeAuthorizationRequestHandler(
                 clientId = clientId,

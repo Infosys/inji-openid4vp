@@ -76,6 +76,7 @@ class WalletConfigTest {
         assertTrue(config.isPresentationDefinitionUriSupported)
         assertTrue(config.validateTrustedVerifier)
         assertTrue(config.verifierTrustAnchors.isEmpty())
+        assertFalse(config.skipResponseUriHostMatch)
     }
 
     @Test
