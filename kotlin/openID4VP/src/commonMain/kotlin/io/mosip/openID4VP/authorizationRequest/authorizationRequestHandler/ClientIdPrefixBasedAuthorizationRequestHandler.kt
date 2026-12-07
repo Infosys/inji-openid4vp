@@ -18,7 +18,6 @@ import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstant
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.STATE
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.TRANSACTION_DATA
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.WALLET_NONCE
-import io.mosip.openID4VP.authorizationRequest.CertIdentity
 import io.mosip.openID4VP.authorizationRequest.WalletConfig
 import io.mosip.openID4VP.authorizationRequest.clientMetadata.ClientMetadata
 import io.mosip.openID4VP.authorizationRequest.clientMetadata.ClientMetadataDraft23
@@ -86,9 +85,6 @@ abstract class ClientIdPrefixBasedAuthorizationRequestHandler(
     /// For example, ensures that a client claiming to use a specific prefix is actually authorized or trusted.
     open fun validateClientAuthenticity() {}
 
-    /// Verifier identity read from its authenticated certificate; null for prefixes that carry none.
-    open fun certIdentity(): CertIdentity? = null
-
     fun handle(): AuthorizationRequest {
         validateClientId()
         fetchAuthorizationRequest()
@@ -97,7 +93,7 @@ abstract class ClientIdPrefixBasedAuthorizationRequestHandler(
         responseDispatchInfo?.let { setResponseDispatchInfo(it) }
         validateAndParseRequestFields()
         responseDispatchInfo?.let { setResponseDispatchInfo(it) }
-        return createAuthorizationRequest().also { it.certIdentity = certIdentity() }
+        return createAuthorizationRequest()
     }
 
     fun prepareDispatchInfo() {
@@ -467,7 +463,7 @@ abstract class ClientIdPrefixBasedAuthorizationRequestHandler(
         }
     }
 
-    fun createAuthorizationRequest(): AuthorizationRequest {
+    open fun createAuthorizationRequest(): AuthorizationRequest {
         return specVersionHandler.getAuthorizationRequest(authorizationRequestParameters)
     }
 

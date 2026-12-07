@@ -483,7 +483,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             handler.extractPublicKey(SignatureAlgorithm.ES256, mapOf("x5c" to listOf(untrusted.x5cEntry)))
         }
 
-        assertNull(handler.certIdentity())
+        assertNull(handler.verifiedIdentity)
     }
 
     @Test
@@ -610,7 +610,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             notAfter = Date(notAfterSeconds * 1000)
         )
 
-        val identity = validate(leaf).certIdentity()
+        val identity = validate(leaf).verifiedIdentity
 
         assertEquals(dnsName, identity?.verifiedDnsName)
         assertEquals("Demo Bank", identity?.organization)
@@ -622,7 +622,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     fun certIdentityLeavesOrganizationAndCommonNameNullWhenSubjectHasNeither() {
         val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root, subject = "C=IN")
 
-        val identity = validate(leaf).certIdentity()
+        val identity = validate(leaf).verifiedIdentity
 
         assertEquals(dnsName, identity?.verifiedDnsName)
         assertNull(identity?.organization)
@@ -637,7 +637,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             subject = "C=IN,O=Demo Bank\\, Ltd,CN=Demo Verifier"
         )
 
-        assertEquals("Demo Bank, Ltd", validate(leaf).certIdentity()?.organization)
+        assertEquals("Demo Bank, Ltd", validate(leaf).verifiedIdentity?.organization)
     }
 
     @Test
@@ -648,7 +648,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             subject = "C=IN,CN=A+O=Demo Bank"
         )
 
-        val identity = validate(leaf).certIdentity()
+        val identity = validate(leaf).verifiedIdentity
 
         assertEquals("Demo Bank", identity?.organization)
         assertEquals("A", identity?.commonName)
@@ -662,7 +662,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             subject = "C=IN,CN=A Very Long Common Name+O=Bank"
         )
 
-        val identity = validate(leaf).certIdentity()
+        val identity = validate(leaf).verifiedIdentity
 
         assertEquals("Bank", identity?.organization)
         assertEquals("A Very Long Common Name", identity?.commonName)
@@ -679,7 +679,7 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
             walletNonce = "wallet-nonce"
         )
 
-        assertNull(handler.certIdentity())
+        assertNull(handler.verifiedIdentity)
     }
 
     private fun signedRequestObject(

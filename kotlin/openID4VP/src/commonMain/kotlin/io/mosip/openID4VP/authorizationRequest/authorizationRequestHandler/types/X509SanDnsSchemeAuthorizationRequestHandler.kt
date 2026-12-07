@@ -1,5 +1,6 @@
 package io.mosip.openID4VP.authorizationRequest.authorizationRequestHandler.types
 
+import io.mosip.openID4VP.authorizationRequest.AuthorizationRequest
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.RESPONSE_URI
 import io.mosip.openID4VP.authorizationRequest.CertIdentity
 import io.mosip.openID4VP.authorizationRequest.WalletConfig
@@ -55,8 +56,9 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
     // DNS name part of client_id: "x509_san_dns:example.com" -> "example.com"
     private val dnsName: String = clientId.removePrefix("${ClientIdPrefix.X509_SAN_DNS.value}:")
 
-    // Set by extractPublicKey only after every certificate check has passed; read by handle() via certIdentity()
-    private var verifiedIdentity: CertIdentity? = null
+    // Set by extractPublicKey only after every certificate check has passed; attached to the request by createAuthorizationRequest()
+    internal var verifiedIdentity: CertIdentity? = null
+        private set
 
     override fun validateClientId() {
         if (!walletConfig.clientIdPrefixesSupported.contains(ClientIdPrefix.X509_SAN_DNS)) {
@@ -157,7 +159,8 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
         }
     }
 
-    override fun certIdentity(): CertIdentity? = verifiedIdentity
+    override fun createAuthorizationRequest(): AuthorizationRequest =
+        super.createAuthorizationRequest().also { it.certIdentity = verifiedIdentity }
 
     private fun buildCertIdentity(leaf: X509Certificate): CertIdentity {
         val subject = X500Name.getInstance(leaf.subjectX500Principal.encoded)
