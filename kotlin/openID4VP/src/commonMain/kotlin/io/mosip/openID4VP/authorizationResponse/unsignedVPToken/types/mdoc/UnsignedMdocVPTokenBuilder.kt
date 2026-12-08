@@ -158,6 +158,14 @@ internal class UnsignedMdocVPTokenBuilder(
                         toJWKThumbprintBstr(it)
                     }
 
+                    // TEMP-DEBUG: remove before commit
+                    java.util.logging.Logger.getLogger(className).info(
+                        "TEMP-DEBUG mdoc handover(V1) clientId=${authorizationRequest.clientId} " +
+                            "nonce=${authorizationRequest.nonce} responseMode=${authorizationRequest.responseMode} " +
+                            "jwkThumbprint=${(thumbprintDataItem as? ByteString)?.bytes?.let { io.mosip.openID4VP.common.encodeToBase64Url(it) }} " +
+                            "responseUri=$responseUri"
+                    )
+
                     val openId4VPHandoverInfo: DataItem = cborArrayOf(
                         authorizationRequest.clientId,
                         authorizationRequest.nonce,

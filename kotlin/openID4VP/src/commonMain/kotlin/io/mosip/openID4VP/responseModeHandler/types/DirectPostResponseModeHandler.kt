@@ -33,7 +33,10 @@ class DirectPostResponseModeHandler : ResponseModeBasedHandler() {
         authorizationResponse: AuthorizationResponse,
         authorizationRequest: AuthorizationRequest
     ): Map<String, String> {
-        return authorizationResponse.toJsonEncodedMap()
+        val plainResponse = authorizationResponse.toJsonEncodedMap()
+        // TEMP-DEBUG: remove before commit
+        java.util.logging.Logger.getLogger("DirectPostResponseModeHandler").info("TEMP-DEBUG direct_post response=$plainResponse")
+        return plainResponse
     }
 
     override fun getAuthorizationErrorResponse(

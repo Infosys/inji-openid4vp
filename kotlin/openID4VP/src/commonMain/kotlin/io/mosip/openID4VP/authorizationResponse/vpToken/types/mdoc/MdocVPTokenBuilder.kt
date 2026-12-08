@@ -10,6 +10,7 @@ import io.mosip.openID4VP.authorizationResponse.vpToken.VPTokenBuilder
 import io.mosip.openID4VP.authorizationResponse.vpToken.getVPTokenSigningResult
 import io.mosip.openID4VP.authorizationResponse.vpTokenSigningResult.VPTokenSigningResult
 import io.mosip.openID4VP.authorizationResponse.vpTokenSigningResult.types.mdoc.DeviceAuthentication
+import io.mosip.openID4VP.common.MdocCredentialUtils
 import io.mosip.openID4VP.common.MdocCredentialUtils.getMdocDocTypeAndIssuerSigned
 import io.mosip.openID4VP.common.MdocDeviceResponseUtils
 import io.mosip.openID4VP.common.MdocCredentialUtils.extractMdocKeyReferenceAndAlg
@@ -93,6 +94,11 @@ internal class MdocVPTokenBuilder : VPTokenBuilder {
         )
 
         val (_, alg) = extractMdocKeyReferenceAndAlg(mdocCredential, className)
+
+        // TEMP-DEBUG: remove before commit
+        java.util.logging.Logger.getLogger(className).info(
+            "TEMP-DEBUG mdoc docType=$docType alg=$alg disclosedElements=${MdocCredentialUtils.debugElementIds(issuerSigned)}"
+        )
 
         val deviceAuthentication = DeviceAuthentication(
             signature = vPTokenSigningResult.signedData,

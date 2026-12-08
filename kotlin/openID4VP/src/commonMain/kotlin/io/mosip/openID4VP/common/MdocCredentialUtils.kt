@@ -205,6 +205,22 @@ internal object MdocCredentialUtils {
         }
     }
 
+    // TEMP-DEBUG: remove before commit. "namespace/element" for every item in issuerSigned.
+    internal fun debugElementIds(issuerSigned: DataItem): List<String> {
+        val nameSpaces = (issuerSigned as? Map)?.get(UnicodeString("nameSpaces")) as? Map
+            ?: return listOf("<no nameSpaces>")
+        return nameSpaces.keys.flatMap { key ->
+            val items = (nameSpaces[key] as? Array)?.dataItems.orEmpty()
+            items.map { item ->
+                val element = runCatching {
+                    val decoded = decodeSingleCborItem((item as ByteString).bytes, "debug") as Map
+                    (decoded[UnicodeString("elementIdentifier")] as? UnicodeString)?.string
+                }.getOrNull()
+                "${(key as? UnicodeString)?.string}/$element"
+            }
+        }
+    }
+
     private fun decodeSingleCborItem(bytes: ByteArray, className: String): DataItem {
         val cborItems = try {
             CborDecoder(ByteArrayInputStream(bytes)).decode()

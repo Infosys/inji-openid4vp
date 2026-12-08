@@ -164,7 +164,10 @@ class DirectPostJwtResponseModeHandler : ResponseModeBasedHandler() {
         authorizationRequest: AuthorizationRequest
     ): Map<String, String> {
         val jweHandler = makeJWEHandler(dispatchInfo, authorizationRequest.nonce)
-        return encryptResponse(authorizationResponse.toMap(), jweHandler)
+        val plainResponse = authorizationResponse.toMap()
+        // TEMP-DEBUG: remove before commit. Plain response before encryption.
+        java.util.logging.Logger.getLogger(className).info("TEMP-DEBUG direct_post.jwt plain response=$plainResponse")
+        return encryptResponse(plainResponse, jweHandler)
     }
 
     override fun getAuthorizationErrorResponse(
