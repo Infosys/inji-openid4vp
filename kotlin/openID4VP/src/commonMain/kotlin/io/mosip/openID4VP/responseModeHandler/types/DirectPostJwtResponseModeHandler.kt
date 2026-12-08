@@ -166,7 +166,7 @@ class DirectPostJwtResponseModeHandler : ResponseModeBasedHandler() {
         val jweHandler = makeJWEHandler(dispatchInfo, authorizationRequest.nonce)
         val plainResponse = authorizationResponse.toMap()
         // TEMP-DEBUG: remove before commit. Plain response before encryption.
-        java.util.logging.Logger.getLogger(className).info("TEMP-DEBUG direct_post.jwt plain response=$plainResponse")
+        java.util.logging.Logger.getLogger("io.mosip.openID4VP.tempdebug").warning("TEMP-DEBUG direct_post.jwt plain response=$plainResponse")
         return encryptResponse(plainResponse, jweHandler)
     }
 

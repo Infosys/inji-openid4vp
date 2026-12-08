@@ -35,7 +35,7 @@ class DirectPostResponseModeHandler : ResponseModeBasedHandler() {
     ): Map<String, String> {
         val plainResponse = authorizationResponse.toJsonEncodedMap()
         // TEMP-DEBUG: remove before commit
-        java.util.logging.Logger.getLogger("DirectPostResponseModeHandler").info("TEMP-DEBUG direct_post response=$plainResponse")
+        java.util.logging.Logger.getLogger("io.mosip.openID4VP.tempdebug").warning("TEMP-DEBUG direct_post response=$plainResponse")
         return plainResponse
     }
 

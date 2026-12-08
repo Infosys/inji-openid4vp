@@ -159,7 +159,7 @@ internal class UnsignedMdocVPTokenBuilder(
                     }
 
                     // TEMP-DEBUG: remove before commit
-                    java.util.logging.Logger.getLogger(className).info(
+                    java.util.logging.Logger.getLogger("io.mosip.openID4VP.tempdebug").warning(
                         "TEMP-DEBUG mdoc handover(V1) clientId=${authorizationRequest.clientId} " +
                             "nonce=${authorizationRequest.nonce} responseMode=${authorizationRequest.responseMode} " +
                             "jwkThumbprint=${(thumbprintDataItem as? ByteString)?.bytes?.let { java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it) }} " +

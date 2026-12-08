@@ -96,7 +96,7 @@ internal class MdocVPTokenBuilder : VPTokenBuilder {
         val (_, alg) = extractMdocKeyReferenceAndAlg(mdocCredential, className)
 
         // TEMP-DEBUG: remove before commit
-        java.util.logging.Logger.getLogger(className).info(
+        java.util.logging.Logger.getLogger("io.mosip.openID4VP.tempdebug").warning(
             "TEMP-DEBUG mdoc docType=$docType alg=$alg disclosedElements=${MdocCredentialUtils.debugElementIds(issuerSigned)}"
         )
 
