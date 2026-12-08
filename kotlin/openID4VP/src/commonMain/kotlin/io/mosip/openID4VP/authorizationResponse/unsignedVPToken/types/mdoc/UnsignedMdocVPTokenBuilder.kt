@@ -162,7 +162,7 @@ internal class UnsignedMdocVPTokenBuilder(
                     java.util.logging.Logger.getLogger(className).info(
                         "TEMP-DEBUG mdoc handover(V1) clientId=${authorizationRequest.clientId} " +
                             "nonce=${authorizationRequest.nonce} responseMode=${authorizationRequest.responseMode} " +
-                            "jwkThumbprint=${(thumbprintDataItem as? ByteString)?.bytes?.let { io.mosip.openID4VP.common.encodeToBase64Url(it) }} " +
+                            "jwkThumbprint=${(thumbprintDataItem as? ByteString)?.bytes?.let { java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it) }} " +
                             "responseUri=$responseUri"
                     )
 
