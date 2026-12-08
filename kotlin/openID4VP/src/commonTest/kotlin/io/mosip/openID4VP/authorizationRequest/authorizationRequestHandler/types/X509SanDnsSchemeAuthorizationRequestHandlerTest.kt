@@ -265,22 +265,39 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     @Test
     fun rejectsResponseUriThatIsNotHttps() {
-        assertRejectedWith("NOT_HTTPS") {
+        val exception = assertRejectedWith("NOT_HTTPS") {
             validate(
                 createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
                 responseUri = "http://$dnsName/response"
             )
         }
+
+        assertFalse(exception.notifyVerifier)
     }
 
     @Test
     fun rejectsResponseUriWhoseHostDiffersFromClientIdDnsName() {
-        assertRejectedWith("RESPONSE_URI_HOST_MISMATCH") {
+        val exception = assertRejectedWith("RESPONSE_URI_HOST_MISMATCH") {
             validate(
                 createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
                 responseUri = "https://evil.example.org/response"
             )
         }
+
+        assertFalse(exception.notifyVerifier)
+    }
+
+    @Test
+    fun rejectsMalformedResponseUriAndDoesNotNotifyVerifier() {
+        val exception = assertRejectedWith("RESPONSE_URI_HOST_MISMATCH") {
+            validate(
+                createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
+                responseUri = "https://bad host/response"
+            )
+        }
+
+        assertFalse(exception.notifyVerifier)
+        assertTrue(exception.message.contains("response_uri is not a valid URI"), exception.message)
     }
 
     @Test
@@ -294,13 +311,15 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
 
     @Test
     fun stillRejectsNonHttpsResponseUriWhenHostMatchIsSkipped() {
-        assertRejectedWith("NOT_HTTPS") {
+        val exception = assertRejectedWith("NOT_HTTPS") {
             validate(
                 createLeaf(sanDnsNames = listOf(dnsName), issuer = root),
                 responseUri = "http://evil.example.org/response",
                 skipResponseUriHostMatch = true
             )
         }
+
+        assertFalse(exception.notifyVerifier)
     }
 
     @Test
