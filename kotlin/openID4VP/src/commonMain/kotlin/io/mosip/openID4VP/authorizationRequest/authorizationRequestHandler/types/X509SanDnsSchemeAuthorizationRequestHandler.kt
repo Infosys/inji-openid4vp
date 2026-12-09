@@ -130,14 +130,16 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
                 RESPONSE_URI.value, "", className, notifyVerifier = false
             )
 
-        // response_uri must use HTTPS and its host must match the DNS name
+        // response_uri must use HTTPS and its host must match the DNS name. An invalid response_uri is never
+        // notified, since the error response would be sent to an unverified destination.
         val parsedUri = try {
             URI(responseUri)
         } catch (e: Exception) {
             throw OpenID4VPExceptions.InvalidData(
                 "response_uri is not a valid URI: $responseUri",
                 className,
-                "RESPONSE_URI_HOST_MISMATCH"
+                "RESPONSE_URI_HOST_MISMATCH",
+                notifyVerifier = false
             )
         }
 
@@ -145,14 +147,20 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
             throw OpenID4VPExceptions.InvalidData(
                 "response_uri must use HTTPS for x509_san_dns client_id_scheme",
                 className,
-                "NOT_HTTPS"
+                "NOT_HTTPS",
+                notifyVerifier = false
             )
         }
 
         if (parsedUri.host?.equals(dnsName, ignoreCase = true) != true) {
             val message = "response_uri host '${parsedUri.host}' does not match client_id DNS name '$dnsName'"
             if (!walletConfig.skipResponseUriHostMatch) {
-                throw OpenID4VPExceptions.InvalidData(message, className, "RESPONSE_URI_HOST_MISMATCH")
+                throw OpenID4VPExceptions.InvalidData(
+                    message,
+                    className,
+                    "RESPONSE_URI_HOST_MISMATCH",
+                    notifyVerifier = false
+                )
             }
             Logger.getLogger(className)
                 .warning("$message; continuing because skipResponseUriHostMatch is enabled")
