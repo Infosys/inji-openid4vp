@@ -176,7 +176,12 @@ class DCQLQueryTest {
         val query = DCQLQuery(
             credentials = listOf(
                 CredentialQuery(id = "sdjwt", format = "vc+sd-jwt"),
-                CredentialQuery(id = "mdoc", format = "mso_mdoc", multiple = true)
+                CredentialQuery(
+                    id = "mdoc",
+                    format = "mso_mdoc",
+                    multiple = true,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             )
         )
 
@@ -189,7 +194,11 @@ class DCQLQueryTest {
         val query = DCQLQuery(
             credentials = listOf(
                 CredentialQuery(id = "sdjwt", format = "vc+sd-jwt"),
-                CredentialQuery(id = "mdoc", format = "mso_mdoc")
+                CredentialQuery(
+                    id = "mdoc",
+                    format = "mso_mdoc",
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             ),
             credentialSets = listOf(
                 CredentialSetQuery(options = listOf(listOf("sdjwt"), listOf("mdoc")))
@@ -220,7 +229,11 @@ class DCQLQueryTest {
             DCQLQuery(
                 credentials = listOf(
                     CredentialQuery(id = "duplicate", format = "vc+sd-jwt"),
-                    CredentialQuery(id = "duplicate", format = "mso_mdoc")
+                    CredentialQuery(
+                        id = "duplicate",
+                        format = "mso_mdoc",
+                        meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                    )
                 )
             )
         }
@@ -230,6 +243,41 @@ class DCQLQueryTest {
             "Credential Query ids must be unique within dcql_query",
             OpenID4VPErrorCodes.INVALID_REQUEST
         )
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_missing`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(id = "mdoc", format = "mso_mdoc").validate()
+        }
+
+        assertOpenId4VPException(
+            exception,
+            "meta.doctype_value must be a non-empty string for an mso_mdoc Credential Query",
+            OpenID4VPErrorCodes.INVALID_REQUEST
+        )
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_blank`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(id = "mdoc", format = "mso_mdoc", meta = mapOf("doctype_value" to " ")).validate()
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_not_a_string`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(
+                id = "mdoc",
+                format = "mso_mdoc",
+                meta = mapOf("doctype_value" to listOf("org.iso.18013.5.1.mDL"))
+            ).validate()
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
     }
 
     @Test

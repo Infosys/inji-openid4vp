@@ -55,6 +55,30 @@ class `DCQLQueryUtilsTest` {
     }
 
     @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_null_in_json_string`() {
+        val authorizationRequest = mutableMapOf<String, Any>(
+            AuthorizationRequestFieldConstants.DCQL_QUERY.value to """
+                {
+                  "credentials": [
+                    {
+                      "id": "mdl",
+                      "format": "mso_mdoc",
+                      "meta": {"doctype_value": null},
+                      "claims": [{"path": ["org.iso.18013.5.1", "family_name"]}]
+                    }
+                  ]
+                }
+            """.trimIndent()
+        )
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            parseAndValidateDcqlQuery(authorizationRequest)
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
     fun `should parse claim path with array index`() {
         val authorizationRequest = mutableMapOf<String, Any>(
             AuthorizationRequestFieldConstants.DCQL_QUERY.value to mapOf(

@@ -1,6 +1,7 @@
 package io.mosip.openID4VP.dcql.query
 
 import io.mosip.openID4VP.authorizationRequest.Validatable
+import io.mosip.openID4VP.constants.FormatType
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions
 import kotlinx.serialization.Serializable
 
@@ -73,6 +74,14 @@ data class CredentialQuery(
         if (format.isBlank()) {
             throw OpenID4VPExceptions.InvalidInput(
                 listOf("credential_query", "format"), null, CREDENTIAL_QUERY_CLASS_NAME
+            )
+        }
+
+        // JSON null values are dropped while parsing meta, so a null doctype_value also surfaces as absent here
+        if (format == FormatType.MSO_MDOC.value && (meta["doctype_value"] as? String).isNullOrBlank()) {
+            throw OpenID4VPExceptions.InvalidData(
+                "meta.doctype_value must be a non-empty string for an mso_mdoc Credential Query",
+                CREDENTIAL_QUERY_CLASS_NAME
             )
         }
 
