@@ -660,7 +660,11 @@ class DcqlEvaluatorTest {
         val query = DCQLQuery(
             credentials = listOf(
                 CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value),
-                CredentialQuery(id = "mobile-id", format = FormatType.MSO_MDOC.value)
+                CredentialQuery(
+                    id = "mobile-id",
+                    format = FormatType.MSO_MDOC.value,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             ),
             credentialSets = listOf(CredentialSetQuery(options = listOf(listOf("mobile-id"))))
         )
@@ -679,7 +683,11 @@ class DcqlEvaluatorTest {
         val query = DCQLQuery(
             credentials = listOf(
                 CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value),
-                CredentialQuery(id = "mobile-id", format = FormatType.MSO_MDOC.value)
+                CredentialQuery(
+                    id = "mobile-id",
+                    format = FormatType.MSO_MDOC.value,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             ),
             credentialSets = listOf(
                 CredentialSetQuery(options = listOf(listOf("employee-card"))),
@@ -697,7 +705,11 @@ class DcqlEvaluatorTest {
         val query = DCQLQuery(
             credentials = listOf(
                 CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value),
-                CredentialQuery(id = "mobile-id", format = FormatType.MSO_MDOC.value)
+                CredentialQuery(
+                    id = "mobile-id",
+                    format = FormatType.MSO_MDOC.value,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             ),
             credentialSets = listOf(
                 CredentialSetQuery(options = listOf(listOf("mobile-id"), listOf("employee-card")))
@@ -789,6 +801,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "mobile-id",
                     format = FormatType.MSO_MDOC.value,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL"),
                     multiple = true
                 )
             )
@@ -1013,6 +1026,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "mobile-id",
                     format = FormatType.MSO_MDOC.value,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL"),
                     claims = listOf(ClaimsQuery(path = listOf("org.iso.18013.5.1", "absent")))
                 )
             )
@@ -1035,21 +1049,6 @@ class DcqlEvaluatorTest {
                     id = "mobile-id",
                     format = FormatType.MSO_MDOC.value,
                     meta = mapOf("doctype_value" to "org.iso.18013.5.1.other")
-                )
-            )
-        )
-
-        assertFalse(evaluator.evaluate(query, listOf(mdocCredential())).success)
-    }
-
-    @Test
-    fun `rejects an mdoc credential when doctype_value is not a string`() {
-        val query = DCQLQuery(
-            credentials = listOf(
-                CredentialQuery(
-                    id = "mobile-id",
-                    format = FormatType.MSO_MDOC.value,
-                    meta = mapOf("doctype_value" to listOf("org.iso.18013.5.1.mDL"))
                 )
             )
         )

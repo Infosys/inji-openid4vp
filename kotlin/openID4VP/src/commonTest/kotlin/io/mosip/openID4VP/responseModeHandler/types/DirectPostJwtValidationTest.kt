@@ -256,7 +256,13 @@ class DirectPostJwtValidationTest {
         state = null,
         clientMetadata = clientMetadata,
         dcqlQuery = DCQLQuery(
-            credentials = listOf(CredentialQuery(id = "mobile-id", format = FormatType.MSO_MDOC.value))
+            credentials = listOf(
+                CredentialQuery(
+                    id = "mobile-id",
+                    format = FormatType.MSO_MDOC.value,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
+            )
         )
     )
 }

@@ -2106,6 +2106,7 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-mdoc",
                         format = MSO_MDOC.value,
+                        meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL"),
                         requireCryptographicHolderBinding = false
                     )
                 )
@@ -2249,6 +2250,7 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-mdoc",
                         format = MSO_MDOC.value,
+                        meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL"),
                         requireCryptographicHolderBinding = false
                     )
                 )
