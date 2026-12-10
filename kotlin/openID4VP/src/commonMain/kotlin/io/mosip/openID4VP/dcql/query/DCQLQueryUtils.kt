@@ -77,7 +77,11 @@ private fun parseCredentialQuery(map: Map<String, Any>): CredentialQuery {
             listOf("credential_query", "format"), "", CLASS_NAME
         )
     val multiple = map["multiple"] as? Boolean ?: false
-    val meta = (map["meta"] as? Map<*, *>)
+    val metaRaw = map["meta"] as? Map<*, *>
+    metaRaw?.let { raw ->
+        rejectNullRequiredMeta(raw.filterValues { it == null }.keys.filterIsInstance<String>())
+    }
+    val meta = metaRaw
         ?.let { normalizeMap(it, listOf("credential_query", "meta")) }
         ?: emptyMap()
     val requireCryptographicHolderBinding =

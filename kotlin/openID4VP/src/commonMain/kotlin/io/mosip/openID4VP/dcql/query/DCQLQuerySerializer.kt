@@ -115,12 +115,13 @@ private fun parseCredentialQuery(jsonObject: JsonObject): CredentialQuery {
         listOf("credential_query", "multiple"),
         CREDENTIAL_QUERY_CLASS_NAME
     ) ?: false
-    val meta = jsonObject.optionalObject(
+    val metaObject = jsonObject.optionalObject(
         "meta",
         listOf("credential_query", "meta"),
         CREDENTIAL_QUERY_CLASS_NAME
     )
-        ?.toDynamicMap() ?: emptyMap()
+    metaObject?.let { rejectNullRequiredMeta(it.filterValues { v -> v == JsonNull }.keys) }
+    val meta = metaObject?.toDynamicMap() ?: emptyMap()
     val requireCryptographicHolderBinding = jsonObject.optionalBoolean(
         "require_cryptographic_holder_binding",
         listOf("credential_query", "require_cryptographic_holder_binding"),

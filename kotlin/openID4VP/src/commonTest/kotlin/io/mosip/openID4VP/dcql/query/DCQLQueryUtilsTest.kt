@@ -251,8 +251,33 @@ class `DCQLQueryUtilsTest` {
     }
 
     @Test
-    fun `should_throw_invalid_request_when_meta_is_absent_for_sd_jwt`() {
-        val request = requestWithCredential(mapOf("id" to "cred1", "format" to "vc+sd-jwt"))
+    fun `should_accept_absent_or_empty_meta_when_no_constraints_are_placed`() {
+        listOf(
+            mapOf("id" to "cred1", "format" to "vc+sd-jwt"),
+            mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to emptyMap<String, Any>())
+        ).forEach { credential ->
+            val query = assertIs<DCQLQuery>(parseAndValidateDcqlQuery(requestWithCredential(credential))[DCQL_QUERY.value])
+            assertTrue(query.credentials.single().meta.isEmpty())
+        }
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_meta_is_non_empty_without_vct_values_for_sd_jwt`() {
+        val request = requestWithCredential(
+            mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to mapOf("other" to "x"))
+        )
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            parseAndValidateDcqlQuery(request)
+        }
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_doctype_value_is_null_in_map_request`() {
+        val request = requestWithCredential(
+            mapOf("id" to "mdl", "format" to "mso_mdoc", "meta" to mapOf("doctype_value" to null))
+        )
 
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
             parseAndValidateDcqlQuery(request)

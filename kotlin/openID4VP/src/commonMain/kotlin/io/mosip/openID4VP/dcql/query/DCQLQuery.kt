@@ -14,6 +14,15 @@ const val CLAIMS_QUERY_CLASS_NAME = "ClaimsQuery"
 private const val DOCTYPE_VALUE = "doctype_value"
 private const val VCT_VALUES = "vct_values"
 private const val TYPE_VALUES = "type_values"
+private val REQUIRED_META_KEYS = setOf(DOCTYPE_VALUE, VCT_VALUES, TYPE_VALUES)
+
+// Parsing drops JSON null, which would turn {"doctype_value": null} into an empty meta that matches everything
+internal fun rejectNullRequiredMeta(keysWithNullValue: Collection<String>) {
+    val nullKey = keysWithNullValue.firstOrNull { it in REQUIRED_META_KEYS } ?: return
+    throw OpenID4VPExceptions.InvalidData(
+        "meta.$nullKey must not be null", CREDENTIAL_QUERY_CLASS_NAME
+    )
+}
 
 @Serializable(with = DCQLQuerySerializer::class)
 data class DCQLQuery(
@@ -66,8 +75,9 @@ data class CredentialQuery(
     val claims: List<ClaimsQuery>? = null,
     val claimSets: List<List<String>>? = null
 ) : java.io.Serializable {
-    // JSON null values are dropped while parsing meta, so a null value also surfaces as absent here
+    // Empty meta places no constraints; a non-empty meta must carry the key for its format
     private fun validateRequiredMeta() {
+        if (meta.isEmpty()) return
         val invalid = when (format) {
             FormatType.MSO_MDOC.value ->
                 if ((meta[DOCTYPE_VALUE] as? String).isNullOrBlank()) {

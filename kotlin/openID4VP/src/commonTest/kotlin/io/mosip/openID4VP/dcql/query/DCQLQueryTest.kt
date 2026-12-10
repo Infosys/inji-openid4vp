@@ -251,7 +251,7 @@ class DCQLQueryTest {
     @Test
     fun `should_throw_invalid_request_when_mdoc_doctype_value_is_missing`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
-            CredentialQuery(id = "mdoc", format = "mso_mdoc").validate()
+            CredentialQuery(id = "mdoc", format = "mso_mdoc", meta = mapOf("other" to "x")).validate()
         }
 
         assertOpenId4VPException(
@@ -287,7 +287,7 @@ class DCQLQueryTest {
     fun `should_throw_invalid_request_when_sd_jwt_vct_values_is_missing`() {
         listOf("vc+sd-jwt", "dc+sd-jwt").forEach { format ->
             val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
-                CredentialQuery(id = "sdjwt", format = format).validate()
+                CredentialQuery(id = "sdjwt", format = format, meta = mapOf("other" to "x")).validate()
             }
 
             assertOpenId4VPException(
@@ -312,7 +312,7 @@ class DCQLQueryTest {
     @Test
     fun `should_throw_invalid_request_when_ldp_vc_type_values_is_missing`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
-            CredentialQuery(id = "ldp", format = "ldp_vc").validate()
+            CredentialQuery(id = "ldp", format = "ldp_vc", meta = mapOf("other" to "x")).validate()
         }
 
         assertOpenId4VPException(
@@ -336,6 +336,13 @@ class DCQLQueryTest {
             }
 
             assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+        }
+    }
+
+    @Test
+    fun `should_accept_empty_meta_for_every_format_when_no_constraints_are_placed`() {
+        listOf("mso_mdoc", "vc+sd-jwt", "dc+sd-jwt", "ldp_vc").forEach { format ->
+            CredentialQuery(id = "any", format = format).validate()
         }
     }
 
