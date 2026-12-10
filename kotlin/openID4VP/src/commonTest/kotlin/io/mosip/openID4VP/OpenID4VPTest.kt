@@ -786,6 +786,7 @@ class OpenID4VPTest {
                     CredentialQuery(
                         id = "query-sdjwt",
                         format = FormatType.VC_SD_JWT.value,
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         requireCryptographicHolderBinding = false
                     )
                 )

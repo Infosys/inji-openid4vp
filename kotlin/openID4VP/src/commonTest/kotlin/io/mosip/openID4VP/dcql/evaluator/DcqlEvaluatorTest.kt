@@ -105,11 +105,13 @@ class DcqlEvaluatorTest {
 
     @Test
     fun `should match claims by nested path including null`() {
+        expandedTypes("VerifiableCredential")
         val query = DCQLQuery(
             credentials = listOf(
                 CredentialQuery(
                     id = "w3c-card",
                     format = FormatType.LDP_VC.value,
+                    meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))),
                     claims = listOf(
                         ClaimsQuery(id = "given-name", path = listOf("credentialSubject", "given_name"))
                     )
@@ -129,6 +131,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "employee-sd-jwt",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                     claims = listOf(
                         ClaimsQuery(path = listOf("degrees", 0, "type"))
                     )
@@ -175,7 +178,7 @@ class DcqlEvaluatorTest {
     @Test
     fun `should return failure with no matching formats when format does not match`() {
         val query = DCQLQuery(
-            credentials = listOf(CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value))
+            credentials = listOf(CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value, meta = mapOf("vct_values" to listOf("https://example.com/employee"))))
         )
 
         val result = evaluator.evaluate(query, listOf(DCQLTestFixtures.mdocCredential("mdoc-1")))
@@ -212,23 +215,6 @@ class DcqlEvaluatorTest {
         assertTrue(result.success)
         assertEquals(2, result.queryMatches["employee-card"]?.matchingCredentials?.size)
         assertTrue(result.queryMatches["employee-card"]?.allowMultipleCredentials == true)
-    }
-
-    @Test
-    fun `should match sd-jwt credential with empty meta`() {
-        val query = DCQLQuery(
-            credentials = listOf(
-                CredentialQuery(
-                    id = "any-sdjwt",
-                    format = FormatType.VC_SD_JWT.value
-                )
-            )
-        )
-
-        val result = evaluator.evaluate(query, listOf(DCQLTestFixtures.sdJwtCredential(id = "sdjwt-1")))
-
-        assertTrue(result.success)
-        assertEquals("sdjwt-1", result.queryMatches["any-sdjwt"]?.matchingCredentials?.first()?.credentialId)
     }
 
     @Test
@@ -659,7 +645,7 @@ class DcqlEvaluatorTest {
     fun `fails when a required credential_set has no satisfiable option`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value),
+                CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value, meta = mapOf("vct_values" to listOf("employee"))),
                 CredentialQuery(
                     id = "mobile-id",
                     format = FormatType.MSO_MDOC.value,
@@ -682,7 +668,7 @@ class DcqlEvaluatorTest {
     fun `succeeds when only an optional credential_set is unsatisfied`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value),
+                CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value, meta = mapOf("vct_values" to listOf("employee"))),
                 CredentialQuery(
                     id = "mobile-id",
                     format = FormatType.MSO_MDOC.value,
@@ -704,7 +690,7 @@ class DcqlEvaluatorTest {
     fun `satisfies a required credential_set through any one option`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value),
+                CredentialQuery(id = "employee-card", format = FormatType.VC_SD_JWT.value, meta = mapOf("vct_values" to listOf("employee"))),
                 CredentialQuery(
                     id = "mobile-id",
                     format = FormatType.MSO_MDOC.value,
@@ -756,6 +742,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "employee-card",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("employee")),
                     requireCryptographicHolderBinding = false
                 )
             )
@@ -776,6 +763,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "employee-card",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("employee")),
                     multiple = true
                 )
             )
@@ -820,6 +808,7 @@ class DcqlEvaluatorTest {
             CredentialQuery(
                 id = "employee-card",
                 format = FormatType.VC_SD_JWT.value,
+                meta = mapOf("vct_values" to listOf("employee")),
                 claims = claims,
                 claimSets = claimSets
             )
@@ -833,6 +822,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "employee-card",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("employee")),
                     claims = listOf(ClaimsQuery(path = listOf("degrees", null, "type")))
                 )
             )
@@ -840,7 +830,7 @@ class DcqlEvaluatorTest {
 
         val result = evaluator.evaluate(
             query,
-            listOf(sdJwt("sdjwt-1", mapOf("degrees" to listOf("B.Tech", "M.S."))))
+            listOf(sdJwt("sdjwt-1", mapOf("vct" to "employee", "degrees" to listOf("B.Tech", "M.S."))))
         )
 
         assertFalse(result.success)
@@ -916,23 +906,6 @@ class DcqlEvaluatorTest {
     }
 
     @Test
-    fun `rejects a w3c credential when type_values is not a list`() {
-        expandedTypes("VerifiableCredential")
-
-        val query = DCQLQuery(
-            credentials = listOf(
-                CredentialQuery(
-                    id = "w3c-card",
-                    format = FormatType.LDP_VC.value,
-                    meta = mapOf("type_values" to "VerifiableCredential")
-                )
-            )
-        )
-
-        assertFalse(evaluator.evaluate(query, listOf(w3cCredential())).success)
-    }
-
-    @Test
     fun `treats a credential with no expanded types as unmatched`() {
         every { JsonLDProcessor.expand(any()) } returns JakartaJson.createArrayBuilder().build()
 
@@ -971,7 +944,7 @@ class DcqlEvaluatorTest {
     }
 
     @Test
-    fun `matches a w3c credential on claims when no meta filter is given`() {
+    fun `matches a w3c credential on claims alongside the type_values filter`() {
         expandedTypes("VerifiableCredential")
 
         val query = DCQLQuery(
@@ -979,6 +952,7 @@ class DcqlEvaluatorTest {
                 CredentialQuery(
                     id = "w3c-card",
                     format = FormatType.LDP_VC.value,
+                    meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))),
                     claims = listOf(
                         ClaimsQuery(
                             path = listOf("credentialSubject", "given_name"),
@@ -1054,23 +1028,6 @@ class DcqlEvaluatorTest {
         )
 
         assertFalse(evaluator.evaluate(query, listOf(mdocCredential())).success)
-    }
-
-    @Test
-    fun `rejects an sd-jwt credential when vct_values is not a list`() {
-        val query = DCQLQuery(
-            credentials = listOf(
-                CredentialQuery(
-                    id = "employee-card",
-                    format = FormatType.VC_SD_JWT.value,
-                    meta = mapOf("vct_values" to "https://example.com/employee")
-                )
-            )
-        )
-
-        assertFalse(
-            evaluator.evaluate(query, listOf(DCQLTestFixtures.sdJwtCredential("sdjwt-1"))).success
-        )
     }
 
     private fun expandedTypes(vararg types: String) {

@@ -63,8 +63,8 @@ class UnsignedLdpVPTokenBuilderTest {
         walletNonce = null,
         dcqlQuery = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "ldp-query-1", format = "ldp_vc", requireCryptographicHolderBinding = true),
-                CredentialQuery(id = "ldp-query-2", format = "ldp_vc", requireCryptographicHolderBinding = true),
+                CredentialQuery(id = "ldp-query-1", format = "ldp_vc", meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))), requireCryptographicHolderBinding = true),
+                CredentialQuery(id = "ldp-query-2", format = "ldp_vc", meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))), requireCryptographicHolderBinding = true),
             )
         )
     )
@@ -80,7 +80,7 @@ class UnsignedLdpVPTokenBuilderTest {
         walletNonce = null,
         dcqlQuery = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "ldp-no-binding", format = "ldp_vc", requireCryptographicHolderBinding = false),
+                CredentialQuery(id = "ldp-no-binding", format = "ldp_vc", meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))), requireCryptographicHolderBinding = false),
             )
         )
     )
@@ -96,8 +96,8 @@ class UnsignedLdpVPTokenBuilderTest {
         walletNonce = null,
         dcqlQuery = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "ldp-query-1", format = "ldp_vc", requireCryptographicHolderBinding = true),
-                CredentialQuery(id = "ldp-query-2", format = "ldp_vc", requireCryptographicHolderBinding = true),
+                CredentialQuery(id = "ldp-query-1", format = "ldp_vc", meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))), requireCryptographicHolderBinding = true),
+                CredentialQuery(id = "ldp-query-2", format = "ldp_vc", meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))), requireCryptographicHolderBinding = true),
             )
         )
     )

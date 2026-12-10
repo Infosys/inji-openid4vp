@@ -699,7 +699,8 @@ class DirectPostJwtResponseModeHandlerTest {
                 credentials = listOf(
                     CredentialQuery(
                         id = "cred-query-1",
-                        format = FormatType.LDP_VC.value
+                        format = FormatType.LDP_VC.value,
+                        meta = mapOf("type_values" to listOf(listOf("VerifiableCredential")))
                     )
                 )
             )

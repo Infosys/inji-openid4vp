@@ -81,7 +81,7 @@ class RedirectUriPrefixAuthorizationRequestHandlerTest {
                         mapOf(
                             "id" to "identity_credential",
                             "format" to "ldp_vc",
-                            "meta" to emptyMap<String, Any>(),
+                            "meta" to mapOf("type_values" to listOf(listOf("VerifiableCredential"))),
                             "require_cryptographic_holder_binding" to requireHolderBinding
                         )
                     )

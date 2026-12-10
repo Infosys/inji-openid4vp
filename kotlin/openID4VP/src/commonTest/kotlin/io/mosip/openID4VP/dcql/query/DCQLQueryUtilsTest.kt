@@ -20,7 +20,7 @@ class `DCQLQueryUtilsTest` {
             AuthorizationRequestFieldConstants.DCQL_QUERY.value to """
                 {
                   "credentials": [
-                    {"id": "cred1", "meta":{}, "format": "vc+sd-jwt", "claims": [{"path": ["given_name"]}]}
+                    {"id": "cred1", "meta":{"vct_values": ["employee"]}, "format": "vc+sd-jwt", "claims": [{"path": ["given_name"]}]}
                   ]
                 }
             """.trimIndent()
@@ -79,6 +79,36 @@ class `DCQLQueryUtilsTest` {
     }
 
     @Test
+    fun `should_throw_invalid_request_when_sd_jwt_vct_values_is_null_in_json_string`() {
+        val authorizationRequest = mutableMapOf<String, Any>(
+            DCQL_QUERY.value to """
+                {"credentials": [{"id": "emp", "format": "dc+sd-jwt", "meta": {"vct_values": null}}]}
+            """.trimIndent()
+        )
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            parseAndValidateDcqlQuery(authorizationRequest)
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_ldp_vc_type_values_is_null_in_json_string`() {
+        val authorizationRequest = mutableMapOf<String, Any>(
+            DCQL_QUERY.value to """
+                {"credentials": [{"id": "ldp", "format": "ldp_vc", "meta": {"type_values": null}}]}
+            """.trimIndent()
+        )
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            parseAndValidateDcqlQuery(authorizationRequest)
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
     fun `should parse claim path with array index`() {
         val authorizationRequest = mutableMapOf<String, Any>(
             AuthorizationRequestFieldConstants.DCQL_QUERY.value to mapOf(
@@ -86,7 +116,7 @@ class `DCQLQueryUtilsTest` {
                     mapOf(
                         "id" to "employee-sd-jwt",
                         "format" to "vc+sd-jwt",
-                        "meta" to emptyMap<String, Any>(),
+                        "meta" to mapOf("vct_values" to listOf("employee")),
                         "claims" to listOf(
                             mapOf("path" to listOf("degrees", 0, "type"))
                         )
@@ -221,11 +251,13 @@ class `DCQLQueryUtilsTest` {
     }
 
     @Test
-    fun `defaults meta to empty map when absent`() {
+    fun `should_throw_invalid_request_when_meta_is_absent_for_sd_jwt`() {
         val request = requestWithCredential(mapOf("id" to "cred1", "format" to "vc+sd-jwt"))
 
-        val query = assertIs<DCQLQuery>(parseAndValidateDcqlQuery(request)[DCQL_QUERY.value])
-        assertTrue(query.credentials.single().meta.isEmpty())
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            parseAndValidateDcqlQuery(request)
+        }
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
     }
 
     @Test
@@ -325,7 +357,7 @@ class `DCQLQueryUtilsTest` {
         val request = mutableMapOf<String, Any>(
             DCQL_QUERY.value to mapOf(
                 "credentials" to listOf(
-                    mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to emptyMap<String, Any>())
+                    mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to mapOf("vct_values" to listOf("employee")))
                 ),
                 "credential_sets" to listOf(mapOf("options" to listOf(listOf("cred1"))))
             )

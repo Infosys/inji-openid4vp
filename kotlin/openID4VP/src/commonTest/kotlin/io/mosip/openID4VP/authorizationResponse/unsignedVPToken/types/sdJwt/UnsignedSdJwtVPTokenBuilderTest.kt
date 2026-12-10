@@ -60,6 +60,7 @@ class UnsignedSdJwtVPTokenBuilderTest {
                 CredentialQuery(
                     id = "sd-jwt-query",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                     requireCryptographicHolderBinding = true
                 )
             )
@@ -80,6 +81,7 @@ class UnsignedSdJwtVPTokenBuilderTest {
                 CredentialQuery(
                     id = "sd-jwt-no-binding",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                     requireCryptographicHolderBinding = false
                 )
             )
@@ -683,6 +685,7 @@ class UnsignedSdJwtVPTokenBuilderTest {
                 CredentialQuery(
                     id = "employee-card",
                     format = FormatType.VC_SD_JWT.value,
+                    meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                     requireCryptographicHolderBinding = requireHolderBinding
                 )
             )

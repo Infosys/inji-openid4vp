@@ -862,7 +862,7 @@ internal object X509HashTestData {
                     mapOf(
                         "id" to "identity_credential",
                         "format" to "ldp_vc",
-                        "meta" to emptyMap<String, Any>()
+                        "meta" to mapOf("type_values" to listOf(listOf("VerifiableCredential")))
                     )
                 )
             )

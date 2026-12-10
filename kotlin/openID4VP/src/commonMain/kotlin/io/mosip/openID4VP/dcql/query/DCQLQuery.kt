@@ -11,6 +11,9 @@ const val CREDENTIAL_QUERY_CLASS_NAME = "CredentialQuery"
 const val CREDENTIAL_SET_QUERY_CLASS_NAME = "CredentialSetQuery"
 const val CLAIM_VALUE_CLASS_NAME = "ClaimValue"
 const val CLAIMS_QUERY_CLASS_NAME = "ClaimsQuery"
+private const val DOCTYPE_VALUE = "doctype_value"
+private const val VCT_VALUES = "vct_values"
+private const val TYPE_VALUES = "type_values"
 
 @Serializable(with = DCQLQuerySerializer::class)
 data class DCQLQuery(
@@ -63,6 +66,34 @@ data class CredentialQuery(
     val claims: List<ClaimsQuery>? = null,
     val claimSets: List<List<String>>? = null
 ) : java.io.Serializable {
+    // JSON null values are dropped while parsing meta, so a null value also surfaces as absent here
+    private fun validateRequiredMeta() {
+        val invalid = when (format) {
+            FormatType.MSO_MDOC.value ->
+                if ((meta[DOCTYPE_VALUE] as? String).isNullOrBlank()) {
+                    "meta.$DOCTYPE_VALUE must be a non-empty string for an mso_mdoc Credential Query"
+                } else null
+
+            FormatType.VC_SD_JWT.value, FormatType.DC_SD_JWT.value ->
+                if (!isNonEmptyListOf(meta[VCT_VALUES]) { it is String && it.isNotBlank() }) {
+                    "meta.$VCT_VALUES must be a non-empty array of non-empty strings for a $format Credential Query"
+                } else null
+
+            FormatType.LDP_VC.value ->
+                if (!isNonEmptyListOf(meta[TYPE_VALUES]) { inner -> isNonEmptyListOf(inner) { it is String && it.isNotBlank() } }) {
+                    "meta.$TYPE_VALUES must be a non-empty array of non-empty string arrays for an ldp_vc Credential Query"
+                } else null
+
+            else -> null
+        }
+        if (invalid != null) {
+            throw OpenID4VPExceptions.InvalidData(invalid, CREDENTIAL_QUERY_CLASS_NAME)
+        }
+    }
+
+    private fun isNonEmptyListOf(value: Any?, elementIsValid: (Any?) -> Boolean): Boolean =
+        value is List<*> && value.isNotEmpty() && value.all(elementIsValid)
+
     internal fun validate() {
         if (!VALID_ID_PATTERN.matches(id)) {
             throw OpenID4VPExceptions.InvalidData(
@@ -77,13 +108,7 @@ data class CredentialQuery(
             )
         }
 
-        // JSON null values are dropped while parsing meta, so a null doctype_value also surfaces as absent here
-        if (format == FormatType.MSO_MDOC.value && (meta["doctype_value"] as? String).isNullOrBlank()) {
-            throw OpenID4VPExceptions.InvalidData(
-                "meta.doctype_value must be a non-empty string for an mso_mdoc Credential Query",
-                CREDENTIAL_QUERY_CLASS_NAME
-            )
-        }
+        validateRequiredMeta()
 
         claims?.let { claimsList ->
             if (claimsList.isEmpty()) {

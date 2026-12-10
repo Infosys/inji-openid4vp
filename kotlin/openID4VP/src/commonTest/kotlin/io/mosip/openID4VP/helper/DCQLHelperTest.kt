@@ -49,7 +49,9 @@ class DCQLHelperTest {
         every { getMdocDocType(any<DataItem>(), any()) } returns "org.iso.18013.5.1.mDL"
 
         mockkObject(JsonLDProcessor)
-        every { JsonLDProcessor.expand(any()) } returns JakartaJson.createArrayBuilder().build()
+        every { JsonLDProcessor.expand(any()) } returns JakartaJson.createArrayBuilder()
+            .add(JakartaJson.createObjectBuilder().add("@type", JakartaJson.createArrayBuilder().add("VerifiableCredential")))
+            .build()
 
         mockkStatic(::resolveJWSAlgorithm)
         every { resolveJWSAlgorithm(any(), any()) } returns "EdDSA"
@@ -239,6 +241,7 @@ class DCQLHelperTest {
     ) = CredentialQuery(
         id = id,
         format = FormatType.LDP_VC.value,
+        meta = mapOf("type_values" to listOf(listOf("VerifiableCredential"))),
         requireCryptographicHolderBinding = requireCryptographicHolderBinding
     )
 
