@@ -131,7 +131,7 @@ class DCQLQueryTest {
         val json = Json.encodeToString(DCQLQuerySerializer, query)
 
         assertTrue(json.contains("\"claim_sets\""))
-        assertTrue(json.contains("\"meta\":{}"))
+        assertTrue(json.contains("\"meta\":{\"vct_values\":[\"EmployeeCardCredential\"]}"))
         assertFalse(json.contains("\"multiple\""))
         assertFalse(json.contains("\"require_cryptographic_holder_binding\""))
     }

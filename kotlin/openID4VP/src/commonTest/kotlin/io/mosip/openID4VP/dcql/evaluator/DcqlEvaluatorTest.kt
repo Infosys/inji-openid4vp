@@ -850,7 +850,8 @@ class DcqlEvaluatorTest {
         claims: Map<String, Any>,
         holderBinding: Boolean = true
     ): Credential {
-        val payload = claims.toMutableMap()
+        val payload = mutableMapOf<String, Any>("vct" to "employee")
+        payload.putAll(claims)
         if (holderBinding) {
             payload["cnf"] = mapOf("kid" to "did:example:holder#key-1")
         }
