@@ -218,6 +218,23 @@ class DcqlEvaluatorTest {
     }
 
     @Test
+    fun `should match sd-jwt credential with empty meta`() {
+        val query = DCQLQuery(
+            credentials = listOf(
+                CredentialQuery(
+                    id = "any-sdjwt",
+                    format = FormatType.VC_SD_JWT.value
+                )
+            )
+        )
+
+        val result = evaluator.evaluate(query, listOf(DCQLTestFixtures.sdJwtCredential(id = "sdjwt-1")))
+
+        assertTrue(result.success)
+        assertEquals("sdjwt-1", result.queryMatches["any-sdjwt"]?.matchingCredentials?.first()?.credentialId)
+    }
+
+    @Test
     fun `should fail when holder binding is required but credential has no cnf`() {
         val query = DCQLQuery(
             credentials = listOf(
