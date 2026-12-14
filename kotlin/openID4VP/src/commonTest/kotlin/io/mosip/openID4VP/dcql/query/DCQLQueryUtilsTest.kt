@@ -251,14 +251,44 @@ class `DCQLQueryUtilsTest` {
     }
 
     @Test
-    fun `should_accept_absent_or_empty_meta_when_no_constraints_are_placed`() {
-        listOf(
-            mapOf("id" to "cred1", "format" to "vc+sd-jwt"),
-            mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to emptyMap<String, Any>())
-        ).forEach { credential ->
-            val query = assertIs<DCQLQuery>(parseAndValidateDcqlQuery(requestWithCredential(credential))[DCQL_QUERY.value])
-            assertTrue(query.credentials.single().meta.isEmpty())
+    fun `should_accept_empty_meta_when_no_constraints_are_placed`() {
+        val query = assertIs<DCQLQuery>(
+            parseAndValidateDcqlQuery(
+                requestWithCredential(mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to emptyMap<String, Any>()))
+            )[DCQL_QUERY.value]
+        )
+        assertTrue(query.credentials.single().meta.isEmpty())
+    }
+
+    @Test
+    fun `should_throw_missing_input_when_meta_is_absent`() {
+        val request = requestWithCredential(mapOf("id" to "cred1", "format" to "vc+sd-jwt"))
+
+        val exception = assertFailsWith<OpenID4VPExceptions.MissingInput> {
+            parseAndValidateDcqlQuery(request)
         }
+        assertEquals("Missing Input: credential_query->meta param is required", exception.message)
+    }
+
+    @Test
+    fun `should_throw_invalid_input_when_meta_is_not_an_object`() {
+        val request = requestWithCredential(mapOf("id" to "cred1", "format" to "vc+sd-jwt", "meta" to listOf("x")))
+
+        assertFailsWith<OpenID4VPExceptions.InvalidInput> {
+            parseAndValidateDcqlQuery(request)
+        }
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_mso_mdoc_meta_has_only_an_unrelated_null_entry`() {
+        val request = requestWithCredential(
+            mapOf("id" to "mdl", "format" to "mso_mdoc", "meta" to mapOf("other" to null))
+        )
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            parseAndValidateDcqlQuery(request)
+        }
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
     }
 
     @Test

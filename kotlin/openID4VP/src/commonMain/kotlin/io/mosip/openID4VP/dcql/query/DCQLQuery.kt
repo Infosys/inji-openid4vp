@@ -70,7 +70,7 @@ data class CredentialQuery(
     val id: String,
     val format: String,
     val multiple: Boolean = false,
-    val meta: Map<String, Any> = emptyMap(),
+    val meta: Map<String, Any?> = emptyMap(),
     val requireCryptographicHolderBinding: Boolean = true,
     val claims: List<ClaimsQuery>? = null,
     val claimSets: List<List<String>>? = null
