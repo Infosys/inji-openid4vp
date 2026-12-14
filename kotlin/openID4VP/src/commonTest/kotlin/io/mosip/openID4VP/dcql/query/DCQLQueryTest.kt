@@ -740,7 +740,7 @@ class DCQLQueryTest {
     fun `requires credential_sets to be an array of objects`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             decode(
-                """{"credentials":[{"id":"c1","format":"vc+sd-jwt"}],"credential_sets":["nope"]}"""
+                """{"credentials":[{"id":"c1","format":"vc+sd-jwt","meta":{}}],"credential_sets":["nope"]}"""
             )
         }
         assertEquals(
@@ -814,7 +814,7 @@ class DCQLQueryTest {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             decode(
                 credential(
-                    """{"id":"c1","format":"vc+sd-jwt","claims":[{"id":"n","path":["a"]}],"claim_sets":[[7]]}"""
+                    """{"id":"c1","format":"vc+sd-jwt","meta":{},"claims":[{"id":"n","path":["a"]}],"claim_sets":[[7]]}"""
                 )
             )
         }
@@ -828,7 +828,7 @@ class DCQLQueryTest {
     fun `requires credential_set options to be arrays of strings`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             decode(
-                """{"credentials":[{"id":"c1","format":"vc+sd-jwt"}],"credential_sets":[{"options":[[7]]}]}"""
+                """{"credentials":[{"id":"c1","format":"vc+sd-jwt","meta":{}}],"credential_sets":[{"options":[[7]]}]}"""
             )
         }
         assertEquals(
