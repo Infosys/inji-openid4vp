@@ -77,13 +77,17 @@ private fun parseCredentialQuery(map: Map<String, Any>): CredentialQuery {
             listOf("credential_query", "format"), "", CLASS_NAME
         )
     val multiple = map["multiple"] as? Boolean ?: false
-    val metaRaw = map["meta"] as? Map<*, *>
-    metaRaw?.let { raw ->
-        rejectNullRequiredMeta(raw.filterValues { it == null }.keys.filterIsInstance<String>())
+    val metaRaw = when (val raw = map["meta"]) {
+        null -> throw OpenID4VPExceptions.MissingInput(
+            listOf("credential_query", "meta"), "", CLASS_NAME
+        )
+        is Map<*, *> -> raw
+        else -> throw OpenID4VPExceptions.InvalidInput(
+            listOf("credential_query", "meta"), "map", CLASS_NAME
+        )
     }
-    val meta = metaRaw
-        ?.let { normalizeMap(it, listOf("credential_query", "meta")) }
-        ?: emptyMap()
+    rejectNullRequiredMeta(metaRaw.filterValues { it == null }.keys.filterIsInstance<String>())
+    val meta = normalizeMap(metaRaw, listOf("credential_query", "meta"))
     val requireCryptographicHolderBinding =
         map["require_cryptographic_holder_binding"] as? Boolean ?: true
 
@@ -118,13 +122,12 @@ private fun parseClaimsQuery(map: Map<String, Any>): ClaimsQuery {
     return ClaimsQuery(id = id, path = path, values = values)
 }
 
-private fun normalizeMap(map: Map<*, *>, fieldPath: List<String>): Map<String, Any> = buildMap {
+private fun normalizeMap(map: Map<*, *>, fieldPath: List<String>): Map<String, Any?> = buildMap {
     map.forEach { (key, value) ->
         val stringKey = key as? String ?: throw OpenID4VPExceptions.InvalidData(
             "meta keys must be strings at ${fieldPath.joinToString(".")}", CLASS_NAME
         )
-        val normalized = normalizeValue(value, fieldPath + stringKey)
-        if (normalized != null) put(stringKey, normalized)
+        put(stringKey, normalizeValue(value, fieldPath + stringKey))
     }
 }
 

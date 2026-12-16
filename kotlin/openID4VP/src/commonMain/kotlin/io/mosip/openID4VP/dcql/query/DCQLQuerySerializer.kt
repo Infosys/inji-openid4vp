@@ -115,13 +115,11 @@ private fun parseCredentialQuery(jsonObject: JsonObject): CredentialQuery {
         listOf("credential_query", "multiple"),
         CREDENTIAL_QUERY_CLASS_NAME
     ) ?: false
-    val metaObject = jsonObject.optionalObject(
-        "meta",
-        listOf("credential_query", "meta"),
-        CREDENTIAL_QUERY_CLASS_NAME
-    )
-    metaObject?.let { rejectNullRequiredMeta(it.filterValues { v -> v == JsonNull }.keys) }
-    val meta = metaObject?.toDynamicMap() ?: emptyMap()
+    val metaObject = (jsonObject["meta"]
+        ?: throw OpenID4VPExceptions.MissingInput(listOf("credential_query", "meta"), "", CREDENTIAL_QUERY_CLASS_NAME))
+        .requireJsonObject(listOf("credential_query", "meta"), CREDENTIAL_QUERY_CLASS_NAME)
+    rejectNullRequiredMeta(metaObject.filterValues { v -> v == JsonNull }.keys)
+    val meta = metaObject.toDynamicMap()
     val requireCryptographicHolderBinding = jsonObject.optionalBoolean(
         "require_cryptographic_holder_binding",
         listOf("credential_query", "require_cryptographic_holder_binding"),
@@ -281,7 +279,7 @@ private fun ClaimValue.toJsonElement(): JsonElement = when (this) {
     is ClaimValue.BoolValue -> JsonPrimitive(value)
 }
 
-private fun Map<String, Any>.toJsonObject(): JsonObject = buildJsonObject {
+private fun Map<String, Any?>.toJsonObject(): JsonObject = buildJsonObject {
     for ((key, value) in this@toJsonObject) {
         put(key, value.toJsonElement(listOf("credential_query", "meta", key)))
     }
@@ -351,15 +349,6 @@ private fun JsonObject.optionalArray(key: String, fieldPath: List<String>): Json
     return element.requireJsonArray(fieldPath, DCQL_QUERY_CLASS_NAME)
 }
 
-private fun JsonObject.optionalObject(
-    key: String,
-    fieldPath: List<String>,
-    className: String
-): JsonObject? {
-    val element = this[key] ?: return null
-    return element.requireJsonObject(fieldPath, className)
-}
-
 private fun JsonElement.requireJsonObject(fieldPath: List<String>, className: String): JsonObject {
     return this as? JsonObject ?: throw OpenID4VPExceptions.InvalidInput(
         fieldPath,
@@ -391,10 +380,9 @@ private fun JsonElement.requireJsonPrimitive(
     return primitive
 }
 
-private fun JsonObject.toDynamicMap(): Map<String, Any> = buildMap {
+private fun JsonObject.toDynamicMap(): Map<String, Any?> = buildMap {
     this@toDynamicMap.entries.forEach { (key, value) ->
-        val v = value.toDynamicValue()
-        if (v != null) put(key, v)
+        put(key, value.toDynamicValue())
     }
 }
 

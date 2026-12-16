@@ -295,7 +295,7 @@ internal class DcqlEvaluator {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun matchesMeta(meta: Map<String, Any>, walletCredential: TaggedCredential): Boolean {
+    private fun matchesMeta(meta: Map<String, Any?>, walletCredential: TaggedCredential): Boolean {
         if (meta.isEmpty()) return true
 
         return when (walletCredential) {
